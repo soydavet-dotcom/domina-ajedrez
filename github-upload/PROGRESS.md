@@ -1,0 +1,269 @@
+# Progreso de DÓMINA | AJEDREZ
+
+## Etapa 6 - Stockfish 19 Full NNUE real
+
+Fecha: 2026-12-12. Implementación terminada; verificaciones finales registradas a continuación. Commit local bloqueado por permisos de .git.
+
+### Completado
+
+- Servicio StockfishEngine independiente de React y Worker clásico oficial de nmrugg/stockfish.js, paquete fijado a 19.0.2. No se ha desarrollado un motor propio ni se simulan evaluaciones.
+- Prioridad Full multihilo, Full de un hilo y, solo tras fallar ambas, Lite de un hilo. Variante, nombre real, hilos y avisos visibles; la reserva Lite se admite por la instrucción explícita de esta etapa. Comprobación de WebAssembly, crossOriginIsolated, SharedArrayBuffer y memoria compartida.
+- Protocolo uci/uciok, isready/readyok, ucinewgame, setoption con validación de opciones anunciadas, position fen/startpos moves, go depth/movetime/infinite, stop y quit. Máquina de estados, timeouts, cola serial, generación vigente, descarte de solicitudes pendientes y barrera bestmove/readyok antes de una búsqueda nueva.
+- Parser de bestmove, ponder, depth, seldepth, score cp/mate, nodes, nps, multipv, pv, time, lowerbound y upperbound. Todas las PV y respuestas se validan con Chessops. Evaluación desde blancas y cotas explícitas; líneas convertidas a SAN.
+- El historial enviado conserva la raíz y los ancestros observados de la rama. Conversión del enroque interno rey-torre a UCI estándar. Una FEN aislada no añade historia anterior. Los resultados se vinculan a partida, historial y posición para evitar datos obsoletos.
+- Carga diferida al pulsar Iniciar análisis del motor, reutilización al mover/navegar, detención al volver a Editor, controles de profundidad/tiempo/infinito, MultiPV, hilos y Hash. Liberación explícita y al desmontar, con stop/quit y terminación del Worker/pthreads.
+- Preparador reproducible de los seis JS/WASM, Copying.txt y manifiesto SHA-256, sin binarios/node_modules en Git. Comprobación HTTP HEAD de rutas y MIME antes de ejecutar. COOP/COEP en Vite dev/preview y configuración Vercel.
+- Documentación ENGINE.md, README, ANALYSIS, arquitectura y avisos de licencias actualizados. Se conserva la advertencia precisa de que empaquetar fuentes correspondientes y auditar transitivas sigue pendiente antes de distribución pública.
+
+### Verificación
+
+- npm.cmd test: 101 pruebas unitarias, seis archivos, aprobadas. Parser, comandos, historial/enroques, puntuaciones/cotas, inicialización única, opciones, cancelación pendiente, secuencia stop/bestmove/readyok, respuestas ilegales, timeout y recuperación tras error de ejecución.
+- Suite Playwright completa: 31 pruebas aprobadas en Chrome, incluida la regresión de editor/importación/tablero legal y diseño adaptable. Seis pruebas de motor ejecutan WASM real, sin sustituir la búsqueda por dobles.
+- Full multihilo, Full single y Lite single realmente inicializados y analizados; bestmove y ponder legales, mate en una confirmado por Chessops, historia con enroque, búsquedas depth/movetime/infinite y stop/quit. Alternativas forzadas mediante fallos de rutas, con avisos comprobados.
+- Sin cabeceras de aislamiento, se conserva Full single; con MIME WASM text/html se rechazan las tres variantes sin producir resultados. Interfaz: carga diferida, nombre Full multihilo visible, estadísticas reales, jugada nueva, mismo Worker reutilizado, Liberar motor y ausencia de desbordamiento a 390px. Captura móvil revisada visualmente.
+- ESLint y compilación TypeScript/Vite aprobados. format:check final aprobado tras corregir el formato de la prueba nueva. Tras los últimos ajustes CSS se repiten las seis pruebas de motor: todas aprobadas.
+- Build de producción servido con vite preview: aislamiento, SharedArrayBuffer, HEAD/MIME de JS y WASM, Full NNUE multihilo y bestmove real comprobados. Capturas de escritorio y móvil; sin desbordamiento tras el reajuste de Chessground. La prueba móvil espera ResizeObserver para no leer el tamaño del frame anterior inmediatamente después de cambiar el viewport.
+- git init vuelve a fallar con Permission denied al crear .git. No se creó un commit ni se intentó eludir la restricción. Mensaje previsto: feat: integrate real Stockfish 19 Full NNUE analysis.
+
+### Límites y siguientes etapas
+
+- Verificado en Chrome de Windows y emulación adaptable. Safari, Firefox y dispositivos físicos siguen pendientes; falta prueba de despliegue real en Vercel. No se afirma compatibilidad universal ni rendimiento medido en móviles.
+- Full requiere una descarga de aproximadamente 99 MB por variante y memoria adicional para red, Hash y hilos; el navegador puede fallar por falta de recursos. Los errores se muestran y se intenta la siguiente variante elegible.
+- El estado de carga es real pero no muestra porcentajes de descarga inventados. No se implementan tablebases externas, asistencia competitiva ni análisis remoto.
+- La barra vertical sigue reservada; las evaluaciones reales se muestran en el panel. Pendientes de distribución: fuentes exactas y redes archivadas, reconstrucción del motor, auditoría de licencias transitivas y publicación GPL con fuentes correspondientes.
+
+### Cómo probar
+
+Ejecutar npm.cmd run dev y abrir http://127.0.0.1:5173. Entrar en Análisis y pulsar Iniciar análisis del motor. Verificar Full NNUE multihilo, elegir un límite, mover o navegar y consultar SAN/evaluación. Detener conserva el motor; Liberar motor devuelve a carga diferida. Consultar ENGINE.md para el protocolo, ejemplos y comandos de pruebas.
+
+---
+
+## Etapa 5 — Tablero de Análisis con reglas e historial
+
+Fecha: 2026-12-12. Estado: implementación y verificaciones completas; registro Git bloqueado por permisos de .git.
+
+### Completado
+
+- Fuente de verdad Chessops: snapshots Chess clonados al crear nodos, validación isLegal, generación SAN y destinos por chessgroundDests. Chessground es la representación, con libre edición solo en Editor.
+- Movimientos legales de todas las piezas, indicadores de destinos, capturas, clavadas, seguridad del rey, los cuatro enroques y pérdida de derechos, captura al paso de ambos colores y selector explícito de dama/torre/alfil/caballo al coronar. Se puede cancelar antes de confirmar.
+- Sincronización completa del tablero tras cada jugada y navegación: piezas, rey/torre, captura al paso, jaque, última jugada, turno y destinos. Se bloquea temporalmente la interacción hasta confirmar la jugada y durante la coronación.
+- Árbol SAN con Inicio/Anterior/Siguiente/Final, selector y botones de jugadas. Jugar otra continuación conserva las ramas; repetir una jugada existente reutiliza su hijo. Inicio respeta la raíz del análisis, incluso si es una FEN intermedia.
+- Detección de jaque, mate, ahogado y material insuficiente de Chessops. Triple repetición y 50 jugadas reclamables, incluida jugada anunciada sin ejecutar; quíntuple repetición y 75 jugadas automáticas. Prioridad del mate sobre las 75 jugadas.
+- Repeticiones mediante equalsIgnoreMoves y ancestros de la rama actual. Se conserva el árbol y la historia suministrada por PGN; una FEN aislada comienza con una sola aparición conocida. No se suman ramas hermanas ni se inventan posiciones anteriores.
+- Proyección FEN con contadores y casilla al paso reales, sin los recortes de toSetup/makeFen. Verificación de números enteros por separado y parsers con contadores neutrales para reglas. Incluye conservación de contadores PGN >150 y transición de jugada 9999 a 10000.
+- Editor y Análisis mantienen responsabilidades separadas: sin cambios de borrador se conserva el árbol; editar el borrador crea una raíz nueva al analizar. Los árboles importados se vuelven a reconstruir y contrastar con sus FEN antes de usarlos como estado de análisis.
+- Documentación en ANALYSIS.md; README, arquitectura y pruebas de importación adaptadas.
+
+### Verificación aprobada
+
+- npm.cmd test: 88 pruebas unitarias, cinco archivos, todas aprobadas.
+- PLAYWRIGHT_CHANNEL=chrome npm.cmd run test:e2e -- --workers=1: 25 pruebas de navegador aprobadas; salida 0. Incluyen 11 de análisis, además de todas las regresiones de editor, importación y diseño adaptable.
+- Navegador: destinos reales y rechazo de jugada ilegal, capturas, SAN/variantes sin duplicación, posición gráfica de rey y torre al enrocar, retirada del peón al paso, jaque visible, coronación pendiente/cancelable, subcoronación táctil, finales bloqueados y reclamaciones actuales/anunciadas sin modificar FEN.
+- Historial PGN frente a FEN aislada comprobado tanto en pruebas unitarias como en navegador. Prueba de importación sin tráfico de archivos continúa aprobada.
+- npm.cmd run lint, npm.cmd run format:check y npm.cmd run build: aprobados. Compilación TypeScript y Vite con Stockfish Full preparado.
+- Verificadas API/documentación oficial de Chessops y Chessground y reglas FIDE aplicadas; referencias en ANALYSIS.md.
+
+### Errores encontrados y corregidos
+
+- El tipo Key de Chessground incluye a0 para piezas nuevas: se valida y convierte a casilla real antes de despachar una jugada de análisis.
+- Los metadatos FEN no deben obtenerse de un toSetup con recortes de contadores o normalización al paso: proyección explícita desde la posición Chessops.
+- Etiquetas de texto al reabrir el importador: nombres accesibles explícitos para los textarea reutilizados.
+- Las pruebas del jaque consultan indicadores visibles; Chessground conserva nodos square ocultos en su caché DOM. La visibilidad real se comprobó al salir del jaque.
+- La prueba de diálogo de importación selecciona ese diálogo por nombre, para distinguirlo del nuevo selector de coronación.
+
+### Pendiente y límites
+
+- git init reintentado: Permission denied creando .git. No se creó commit ni remoto. Commit previsto cuando sea posible: feat: add legal analysis board and variation history.
+- Stockfish Worker/UCI sigue pendiente de integración; no se simulan puntuaciones ni búsquedas.
+- Se usa la detección de material insuficiente de Chessops, sin prometer detección exhaustiva de todas las posiciones muertas por bloqueos especiales. No hay relojes ni acuerdos entre jugadores en este tablero local.
+- Pruebas de navegador en Chrome con emulación móvil; no se ha realizado una prueba en teléfono físico ni despliegue Vercel en esta etapa.
+
+### Cómo probar
+
+Recargar la aplicación, pulsar Análisis y seleccionar e2 para ver e3/e4. Jugar y usar Inicio/Anterior/Siguiente; retroceder y elegir otra jugada crea una variante conservando la anterior. ANALYSIS.md contiene FEN listas para importar y probar enroques, captura al paso, coronación y posiciones terminales. Stockfish permanece identificado como motor sin conectar.
+
+## Etapa 4 — Importación local de posiciones y partidas
+
+Fecha: 2026-12-12. Estado: implementación y verificaciones completas; commit local bloqueado por permisos de .git. Esta sección es el estado actual; los bloqueos DNS de las etapas inferiores son históricos.
+
+### Completado
+
+- Detección por contenido de FEN, PGN y ASCII; texto pegado, selector y arrastre de archivos .fen/.pgn/.txt, con soporte de múltiples archivos.
+- Vista previa separada del documento actual. Solo una selección explícita y validada puede reemplazarlo; el reducer también valida la carga y permite deshacerla.
+- FEN completo y estricto de seis campos, una o varias líneas, selector de posiciones, errores por entrada y conservación de las entradas válidas en lotes parcialmente incorrectos.
+- PGN reconstruido con Chessops 0.15.2: SetUp/FEN, inicio con blancas o negras, múltiples partidas y árbol completo de jugadas/variantes. Navegación por posiciones, padres e hijos; selección de posición intermedia para el modo Análisis.
+- Cobertura léxica, estructura y numeración de PGN verificadas para impedir que el parser tolerante omita contenido inválido silenciosamente. Una jugada ilegal en cualquier rama bloquea la partida completa, sin importar su prefijo como si fuera una partida válida.
+- ASCII de ocho filas y columnas, piezas inglesas y puntos, con o sin espacios. Metadatos presentes revisables y ausentes solicitados explícitamente; sin deducir turno, enroques ni historial a partir de las piezas.
+- Procesamiento mediante File API y TextDecoder dentro del navegador, sin fetch ni subida de los archivos. UTF-8, límites de tamaño/complejidad, errores de lectura y descarte de resultados asíncronos anteriores.
+- Ejemplos descargables en public/examples; fixtures inválidos y parcialmente incorrectos en src/tests/fixtures. Especificación y pasos de prueba en IMPORT_FORMATS.md.
+- Versiones directas fijadas a las instaladas, package-lock.json actualizado sin alterar el grafo resuelto y conservados los binarios generados fuera de Git.
+
+### Verificación ejecutada y aprobada
+
+- npm.cmd test: 50 pruebas unitarias, cuatro archivos, todas aprobadas.
+- PLAYWRIGHT_CHANNEL=chrome npm.cmd run test:e2e -- --workers=1: 14 pruebas de navegador aprobadas; salida 0. Incluyen importación, error sin reemplazo, selección de partidas/variantes, metadatos ASCII, editor, gesto táctil, captura al paso, aislamiento, WASM y vistas de escritorio/tablet/móvil/320px.
+- La prueba de importación por arrastre confirmó cero solicitudes de red durante la lectura y aplicación del archivo local.
+- Capturas Playwright de escritorio, tablet, móvil y diálogo de importación; revisadas visualmente escritorio, móvil y diálogo móvil.
+- npm.cmd run lint, npm.cmd run format:check y npm.cmd run build: aprobados. Build con comprobación TypeScript y preparación de los cuatro archivos Stockfish Full.
+- API instalada contrastada con fuentes y documentación oficial de Chessops, Vite y Playwright; referencias en README e IMPORT_FORMATS.
+
+### Errores encontrados y corregidos
+
+- Selectores con etiquetas envolventes: nombres explícitos para los controles de importación y turno/captura al paso del editor.
+- Desbordamiento horizontal de las coordenadas de Chessground: corregido su desplazamiento en la composición CSS; regresiones de tablet y móvil aprobadas.
+- Advertencia React por etiqueta piece: las figuras de la paleta usan el elemento DOM y los recursos oficiales sin tratarlos como componentes React desconocidos.
+- Cierre de servidores de prueba anidados en Windows: reemplazado por createServer dentro de globalSetup y cierre por API. Puerto de pruebas 4174 separado del servidor del usuario en 5173; configurable con PLAYWRIGHT_PORT.
+
+### Pendiente y límites
+
+- git init sigue devolviendo Permission denied al crear .git. No se creó commit ni remoto. Mensaje de commit previsto cuando sea posible: feat: import local FEN PGN and ASCII positions.
+- Stockfish Worker/UCI y sus evaluaciones reales siguen pendientes; navegar al modo Análisis no simula una búsqueda.
+- Solo ajedrez estándar y UTF-8. Los comentarios/NAG de PGN se aceptan sin visualización en el historial. No se demuestra alcanzabilidad histórica de FEN arbitrarias.
+- Las pruebas móviles son emulación con Chrome, no una prueba en teléfono físico. Despliegue Vercel y auditoría completa de distribución GPL siguen pendientes.
+
+### Cómo probar
+
+Recargar la aplicación abierta y pulsar Importar. Pegar FEN/PGN, elegir o soltar un archivo de public/examples, revisar la vista previa y aplicar. En PGN, elegir partida y posición, navegar por las jugadas y variantes. En ASCII sin metadatos, completar los cinco campos antes de importar. Los archivos parcialmente incorrectos muestran las entradas bloqueadas y permiten elegir una válida sin alterar automáticamente la posición actual.
+
+## Etapa 3 — Editor de posiciones
+
+Fecha: 2026-12-12. Estado: código escrito; pruebas de ejecución, compilación y cierre BLOQUEADOS. Esta sección es el estado actual; las secciones inferiores conservan el historial de etapas anteriores.
+
+### Cambios escritos
+
+- EditorPosition mantiene tablero FEN y metadatos sin exigir legalidad mientras se edita. Serialización automática de los seis campos sin perder derechos ni casilla al paso inconsistentes.
+- ChessBoard conserva una instancia de Chessground, actualiza estado/configuración y libera listeners al desmontarse. Edición libre de ambos colores, sin promoción ni enroque automáticos. Conserva los recursos Cburnett existentes.
+- Paleta de las 12 piezas con dragNewPiece de Chessground y reemplazo forzado, más colocación por clic/toque. Modos mover y borrar; borrado con herramienta, clic derecho o arrastre fuera del tablero.
+- Turno, cuatro derechos de enroque, casilla al paso y contadores conectados al documento. Tablero vacío e inicial restauran piezas y metadatos; son deshacibles.
+- Reducer con snapshots inmutables de posición completa para deshacer/rehacer. Sin entradas duplicadas para operaciones sin cambio; nueva edición invalida el futuro. Orientación y herramienta no forman parte del historial de posición.
+- Validación con parseBoardFen, parseFen y Chess.fromSetup. Mensajes específicos para ausencia/duplicación de reyes, peones en filas extremas, enroques inconsistentes y jaque incompatible con el turno. Comprobaciones adicionales de metadatos evitan la normalización silenciosa de enroques y captura al paso.
+- El botón Analizar posición y la pestaña Análisis se bloquean ante errores. La transición vuelve a validar y conserva todos los datos; el tablero queda sin edición en ese modo. No se ha conectado aún Stockfish.
+- Tests unitarios para validación/FEN e historial, y E2E para las 12 piezas, reemplazo, movimiento, borrado, recuperación, transición y edición táctil. Se adaptaron las pruebas visuales al modo inicial Editor.
+
+### Verificación realizada
+
+- Revisadas API oficiales de Chessground (movable.free, deleteOnDropOff, dragNewPiece con force, eventos change y ciclo de vida) y TypeDoc de Chessops (Board, Setup, FEN, Chess.fromSetup e IllegalSetup). Fuentes en README.
+- npm install reintentado: ENOTFOUND registry.npmjs.org; continúan ausentes node_modules y package-lock.json.
+- npm run build: falla en prebuild por Stockfish no instalado. npm test, test:e2e, lint y format:check: ejecutables ausentes. No se han comprobado tipos ni ejecutado pruebas unitarias/E2E ni capturas.
+- node --check pasó para position.ts, editorReducer.ts, los dos tests unitarios nuevos y editor.spec.ts. Es únicamente una comprobación sintáctica de TypeScript sin JSX; no prueba reglas, tipos, imports ni comportamiento.
+- git init reintentado: Permission denied en .git. Sin commit; la etapa sigue abierta.
+
+### Pendiente y límites
+
+- Recuperar red/escritura Git, instalar y fijar dependencias con lockfile, ejecutar las pruebas, corregir cualquier fallo y compilar antes del commit de cierre.
+- Verificar arrastre/gestos reales, reemplazos del mismo color, coordinación de eventos asíncronos de Chessground e historial en navegador, incluidos móvil y React StrictMode.
+- La legalidad disponible en Chessops y las comprobaciones de metadatos no demuestran alcanzabilidad histórica desde la posición inicial. No se implementa retroanálisis ni motor propio.
+- Importación de FEN, jugadas legales en modo Análisis, árbol de continuaciones y motor real siguen fuera de esta etapa.
+
+### Cómo probar cuando sea posible instalar
+
+Abrir npm run dev: vaciar, colocar reyes, añadir o arrastrar piezas, editar metadatos y revisar FEN. Crear un segundo rey o quitar una torre con su derecho activo debe bloquear Análisis y mostrar la causa. Corregir, usar Analizar posición y volver a Editor: debe conservarse toda la posición. Ejecutar npm test y npm run test:e2e -- src/tests/e2e/editor.spec.ts; después lint, formato y build. Estos pasos siguen pendientes de ejecución satisfactoria.
+
+## Etapa 2 — Estructura visual principal
+
+Fecha: 2026-12-12. Estado: implementación escrita; verificación visual y cierre BLOQUEADOS.
+
+### Cambios
+
+- App compone tablero grande, espacio vertical de evaluación sin puntuación ficticia, panel derecho, herramientas, selector Editor/Análisis e historial vacío.
+- ChessBoard instancia Chessground real con FEN inicial de Chessops. Importa las hojas oficiales base, brown y cburnett, sin Canvas, cuadrícula ni piezas propias. Modo de visualización: aún no se pueden mover ni colocar piezas.
+- Controles conectados a estado React para orientación, coordenadas y cambio de panel. No se simula ejecución de Stockfish ni una sesión de edición.
+- Estética oscura sobria con referencia en las dos páginas de Lichess solicitadas; CSS de composición propio, sin marcas externas. En anchos hasta 960px el tablero va arriba y el panel debajo.
+- Atribución Cburnett visible y documentación de licencia GPLv2+ de Colin M. L. Burnett según COPYING.md oficial de Lila. Hojas de Chessground bajo GPLv3+ según paquete; se eligieron sus recursos incluidos, sin imágenes de tablero de Lila.
+- Prueba Playwright workspace.spec.ts escrita para 1440×900, 768×1024, 390×844 y 320×740: piezas, imágenes cargadas, geometría, coordenadas, orientación, selector, overflow y capturas completas adjuntas.
+
+### Verificación realizada y límites
+
+- Revisadas referencias web, README/API de Chessground y demo.html oficial, que confirma los tres nombres de las hojas CSS utilizadas. No se ha contrastado todavía el contenido del paquete instalado.
+- npm install intentado de nuevo: ENOTFOUND registry.npmjs.org. Continúa sin dependencias instaladas ni lockfile.
+- npm run build intentado: falla en prebuild porque Stockfish no está instalado.
+- npm run test:e2e intentado: Playwright no está instalado. No se generaron ni inspeccionaron capturas; el diseño no se declara visualmente validado.
+- git init intentado: Permission denied creando .git. Sin commit. Etapa sin cerrar.
+- Pendiente ejecutar las verificaciones al recuperar acceso a npm, corregir incompatibilidades o desbordamientos que aparezcan y revisar las capturas. El motor y el editor completo permanecen pendientes.
+
+### Cómo probar al recuperar la instalación
+
+Ejecutar npm install, npx playwright install chromium, npm run dev y npm run test:e2e -- src/tests/e2e/workspace.spec.ts. Revisar las capturas de test-results; comprobar giro, coordenadas y selector. Ejecutar después build, lint y Vitest antes del commit de cierre.
+
+## Etapa 1 — Base React / TypeScript / Vite
+
+Fecha: 2026-12-12. Estado: EN CURSO, bloqueada por entorno. No se declara completada ni funcional.
+
+### Cambios escritos
+
+- package.json con React, TypeScript, Vite, Chessground, Chessops, Stockfish 19.0.2, Vitest, Playwright, ESLint y Prettier. Stockfish fijado según publicación oficial v19.0.2; Chessground 10.5.0 según package.json oficial. Los demás selectores latest son provisionales hasta resolver y fijar versiones.
+- Estructura src solicitada, entrada React y página mínima en español, sin editor ni análisis simulado.
+- TypeScript estricto, ESLint plano, Prettier, configuración Vitest y Playwright; tests escritos pero no ejecutados.
+- scripts/prepare-engine.mjs copia exclusivamente variantes Full multihilo y Full de un hilo desde el paquete npm. Comprueba versión y entrada de integridad del lockfile; genera manifiesto SHA-256. Pendiente validación sobre paquete instalado.
+- Cabeceras COOP/COEP en Vite dev/preview y configuración estática propuesta para Vercel.
+- .gitignore excluye node_modules, binarios generados, build y resultados. .gitattributes normaliza finales de línea. .npmrc solicita guardado de versiones exactas.
+- README.md con comandos y límites; LICENSE con texto íntegro GPLv3 (copia sin modificar del texto local distribuido con gettext); THIRD_PARTY_NOTICES.md con licencias, fuentes y requisitos de distribución.
+- Documentación oficial consultada para todas las herramientas principales; fuentes en README. La consulta no reemplaza la prueba de API instalada.
+
+### Verificación y errores encontrados
+
+- Node v24.16.0 y npm 11.13.0 disponibles.
+- npm view e instalación intentados: ENOTFOUND al resolver registry.npmjs.org. Caché npm sin paquetes disponibles. No se descargaron dependencias ni se generó package-lock.json. No se fabricó un lockfile.
+- npm run dev y npm run build intentados: fallan en preparación por ausencia de node_modules/stockfish, consecuencia de la instalación bloqueada. No se verificó HTTP, React, MIME WASM ni aislamiento en navegador.
+- node --check de scripts/prepare-engine.mjs y eslint.config.js: sintaxis válida. JSON y estructura revisados con herramientas de Node/PowerShell; esto no acredita compatibilidad de las dependencias.
+- npm test, npm run lint, npm run test:e2e y npm run format:check intentados: ejecutables no disponibles porque la instalación quedó bloqueada. No hay resultados aprobados de Vitest, Playwright, ESLint ni Prettier.
+- git init intentado de nuevo: Permission denied creando .git. Sin repositorio ni commit; no se ha eludido la restricción.
+
+### Pasos para cerrar la etapa
+
+1. Restablecer acceso al registro npm y escritura de metadatos Git.
+2. Instalar dependencias, fijar las versiones efectivamente resueltas y generar/revisar package-lock.json; comprobar después instalación reproducible mediante npm ci.
+3. Verificar archivos reales del paquete Stockfish y su preparación; comprobar fuentes/licencias instaladas y avisos transitivos.
+4. Instalar Chromium con Playwright; ejecutar formato, lint, Vitest, E2E, dev y build. Corregir cualquier incompatibilidad antes de declarar completa la etapa.
+5. Crear el commit local de cierre únicamente cuando pasen las verificaciones. No hay remoto configurado ni publicación.
+
+La sección siguiente conserva el registro histórico de la etapa 0. Sus pendientes se interpretan con el estado actual descrito arriba.
+
+## Etapa 0 — Instrucciones y arquitectura
+
+Fecha: 2026-12-12. Alcance: documentación, sin implementar la aplicación.
+
+### Completado
+
+- AGENTS.md conserva los 19 requisitos permanentes y el procedimiento de cierre de etapas.
+- ARCHITECTURE.md propone módulos, estado, editor, validación, protocolo UCI, recursos, distribución y criterios de aceptación.
+- Revisada la documentación oficial de React, TypeScript, Vite, Chessground, Chessops, Stockfish.js y Vercel; enlaces en ARCHITECTURE.md.
+- Carpeta inicial vacía; intento de inicializar Git bloqueado por permisos del entorno.
+
+### Decisiones técnicas propuestas
+
+- SPA React con TypeScript y Vite, sin backend.
+- Chessground representa; Chessops valida y aplica reglas.
+- Separar Setup editable de posición legal analizable.
+- Stockfish 19 Full NNUE en Worker, multihilo preferente y Full de un hilo como alternativa.
+- Artefactos de motor fijados por versión/hash, preparados durante build y servidos desde el mismo origen.
+- Serializar UCI y descartar resultados de búsquedas invalidadas.
+- GPL-3.0-or-later propuesta para el código; auditoría por dependencia y recurso antes de distribuir.
+
+### Verificación de esta etapa
+
+- Comprobación documental: presencia de los 19 requisitos, archivos y secciones requeridas.
+- Verificados los 19 requisitos numerados y la ausencia de package.json. Revisión de espacios y marcadores de conflicto mediante PowerShell; git diff no disponible porque no se pudo inicializar el repositorio.
+- Pruebas de aplicación y compilación: no aplicables; no existen package.json, código ejecutable ni dependencias instaladas. No se afirma que haya una aplicación funcional.
+- Commit local pendiente: git init devolvió Permission denied al crear .git. No se creó ningún commit. Mensaje propuesto cuando se habilite escritura de metadatos Git: docs: establish project instructions and architecture.
+
+## Pendiente
+
+1. Base React/TypeScript/Vite, versiones fijadas, comandos de desarrollo, tipos/lint/build y licencias iniciales.
+2. Editor real con Chessground y validación Chessops.
+3. Integración y prueba técnica real de Stockfish Full, capacidades y cabeceras.
+4. Análisis MultiPV y árbol de continuaciones.
+5. Pruebas de dispositivos, despliegue Hobby y preparación completa para distribución GPL.
+
+## Errores y límites conocidos
+
+- No hay aplicación ejecutable ni pruebas de runtime todavía.
+- Cierre Git bloqueado: el entorno permite escribir documentos pero restringe la escritura de .git. No se ha intentado eludir esa restricción.
+- Compatibilidad real, consumo de memoria, tamaños finales, descarga de motor y despliegue Vercel pendientes de comprobar.
+- No se garantiza alcanzabilidad histórica de toda FEN; se usará la validación disponible en Chessops y se documentarán sus límites.
+- rg no está instalado en este entorno; se utilizan cmdlets PowerShell para inspeccionar archivos.
+- No se han incorporado todavía LICENSE ni avisos de terceros porque esta etapa solo propone la arquitectura y no integra dependencias; son necesarios antes de distribuir la aplicación.
+
+## Cómo revisar esta etapa
+
+Leer AGENTS.md y ARCHITECTURE.md. Todavía no corresponde ejecutar npm install, npm test ni npm run build. Para completar el registro desde una terminal local con permisos: git init, git add AGENTS.md ARCHITECTURE.md PROGRESS.md, git diff --cached --check y git commit -m "docs: establish project instructions and architecture".

@@ -1,0 +1,703 @@
+import type { Chess } from 'chessops/chess';
+import { parseUci } from 'chessops/util';
+import { chessFen } from './chessPosition';
+import { ENGINE_DIRECTORY } from '../features/engine/assets.generated';
+import {
+  goCommand,
+  parseInfo,
+  parseOption,
+  positionCommand,
+} from '../features/engine/uci';
+import {
+  VARIANTS,
+  type EngineRequest,
+  type EngineResult,
+  type EngineSnapshot,
+  type EngineVariant,
+} from '../features/engine/types';
+
+export interface EngineCapabilities {
+  wasm: boolean;
+  isolated: boolean;
+  sharedArrayBuffer: boolean;
+  sharedMemory: boolean;
+  cores: number;
+}
+export function detectEngineCapabilities(): EngineCapabilities {
+  const wasm =
+    typeof WebAssembly === 'object' &&
+    WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+  const isolated = globalThis.crossOriginIsolated === true;
+  const sharedArrayBuffer = typeof SharedArrayBuffer === 'function';
+  let sharedMemory = false;
+  if (wasm && isolated && sharedArrayBuffer) {
+    try {
+      sharedMemory =
+        new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true })
+          .buffer instanceof SharedArrayBuffer;
+    } catch {
+      /* Unsupported shared WASM. */
+    }
+  }
+  return {
+    wasm,
+    isolated,
+    sharedArrayBuffer,
+    sharedMemory,
+    cores:
+      typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency || 1,
+  };
+}
+
+export interface EngineWorker {
+  send: (command: string) => void;
+  subscribe: (
+    line: (text: string) => void,
+    error: (message: string) => void,
+  ) => () => void;
+  terminate: () => void;
+}
+function browserWorker(url: string): EngineWorker {
+  const worker = new Worker(url, { type: 'classic', name: 'StockfishEngine' });
+  return {
+    send: (command) => worker.postMessage(command),
+    terminate: () => worker.terminate(),
+    subscribe: (line, error) => {
+      const message = (event: MessageEvent<unknown>) => {
+        if (typeof event.data === 'string')
+          for (const text of event.data.split(/\r?\n/))
+            if (text.trim()) line(text.trim());
+      };
+      const failure = (event: ErrorEvent) => {
+        event.preventDefault();
+        error(event.message || 'No se pudo ejecutar el Worker.');
+      };
+      const malformed = () =>
+        error('No se pudo decodificar un mensaje del Worker.');
+      worker.addEventListener('message', message);
+      worker.addEventListener('error', failure);
+      worker.addEventListener('messageerror', malformed);
+      return () => {
+        worker.removeEventListener('message', message);
+        worker.removeEventListener('error', failure);
+        worker.removeEventListener('messageerror', malformed);
+      };
+    },
+  };
+}
+
+interface EngineConfig {
+  baseUrl?: string;
+  createWorker?: (url: string) => EngineWorker;
+  fetch?: typeof fetch;
+  capabilities?: () => EngineCapabilities;
+  initializationTimeoutMs?: number;
+  commandTimeoutMs?: number;
+}
+class EngineFailure extends Error {}
+const aborted = () =>
+  new DOMException(
+    'La solicitud de análisis fue reemplazada o detenida.',
+    'AbortError',
+  );
+const deferred = <T>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+};
+
+interface ActiveSearch {
+  id: number;
+  chess: Chess;
+  fen: string;
+  cancelled: boolean;
+  result: ReturnType<typeof deferred<EngineResult>>;
+  finished: ReturnType<typeof deferred<void>>;
+}
+
+export class StockfishEngine {
+  private snapshot: EngineSnapshot = {
+    phase: 'idle',
+    variant: null,
+    name: null,
+    notices: [],
+    error: null,
+    searchId: null,
+    requestKey: null,
+    fen: null,
+    lines: [],
+    best: null,
+    options: [],
+    threads: 1,
+  };
+  private listeners = new Set<(snapshot: EngineSnapshot) => void>();
+  private worker: EngineWorker | null = null;
+  private unsubscribeWorker: (() => void) | null = null;
+  private waiters = new Set<{
+    test: (line: string) => boolean;
+    resolve: () => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }>();
+  private queue: Promise<unknown> = Promise.resolve();
+  private initialization: Promise<void> | null = null;
+  private ready = false;
+  private disposed = false;
+  private generation = 0;
+  private desired = 0;
+  private active: ActiveSearch | null = null;
+  private blocked = new Set<EngineVariant>();
+  private gameId: string | null = null;
+  private controller: AbortController | null = null;
+  private capabilities: EngineCapabilities | null = null;
+  private values = new Map<string, string>();
+  private readonly config: EngineConfig;
+
+  constructor(config: EngineConfig = {}) {
+    this.config = config;
+  }
+  getSnapshot(): EngineSnapshot {
+    return this.snapshot;
+  }
+  subscribe(listener: (snapshot: EngineSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.snapshot);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  private publish(patch: Partial<EngineSnapshot>) {
+    this.snapshot = { ...this.snapshot, ...patch };
+    for (const listener of this.listeners) listener(this.snapshot);
+  }
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+  private canFallback() {
+    const variants: EngineVariant[] =
+      this.capabilities?.isolated &&
+      this.capabilities.sharedArrayBuffer &&
+      this.capabilities.sharedMemory
+        ? ['full-multi', 'full-single', 'lite-single']
+        : ['full-single', 'lite-single'];
+    return variants.some((variant) => !this.blocked.has(variant));
+  }
+  private send(command: string) {
+    if (!this.worker) throw new EngineFailure('El Worker no está disponible.');
+    this.worker.send(command);
+  }
+  private rejectWaiters(error: Error) {
+    for (const waiter of this.waiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+    this.waiters.clear();
+  }
+  private cleanupWorker() {
+    this.generation++;
+    this.unsubscribeWorker?.();
+    this.unsubscribeWorker = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.ready = false;
+    this.gameId = null;
+    this.values.clear();
+  }
+  private fatal(error: Error) {
+    if (this.disposed) return;
+    const variant = this.snapshot.variant;
+    if (variant && error instanceof EngineFailure) this.blocked.add(variant);
+    this.rejectWaiters(error);
+    const active = this.active;
+    this.active = null;
+    active?.result.reject(error);
+    active?.finished.resolve();
+    this.cleanupWorker();
+    this.publish({ phase: 'error', error: error.message });
+  }
+  private async exchange(
+    command: string,
+    expected: string,
+    timeout = this.config.commandTimeoutMs ?? 10_000,
+  ) {
+    const response = deferred<void>();
+    const waiter = {
+      test: (line: string) => line === expected,
+      resolve: () => response.resolve(),
+      reject: response.reject,
+      timer: setTimeout(() => {
+        this.waiters.delete(waiter);
+        response.reject(
+          new EngineFailure(`Tiempo agotado esperando ${expected}.`),
+        );
+      }, timeout),
+    };
+    this.waiters.add(waiter);
+    try {
+      this.send(command);
+    } catch (error) {
+      clearTimeout(waiter.timer);
+      this.waiters.delete(waiter);
+      throw error;
+    }
+    await response.promise;
+  }
+  private receive(line: string) {
+    if (
+      /^(?:info string )?(?:ERROR|CRITICAL ERROR|Aborted|RuntimeError)/i.test(
+        line,
+      )
+    ) {
+      this.fatal(new EngineFailure(line));
+      return;
+    }
+    if (line.startsWith('id name ')) this.publish({ name: line.slice(8) });
+    const option = parseOption(line);
+    if (option)
+      this.publish({
+        options: [
+          ...this.snapshot.options.filter((item) => item.name !== option.name),
+          option,
+        ],
+      });
+    for (const waiter of [...this.waiters]) {
+      if (waiter.test(line)) {
+        clearTimeout(waiter.timer);
+        this.waiters.delete(waiter);
+        waiter.resolve();
+      }
+    }
+    const active = this.active;
+    if (!active) return;
+    if (line.startsWith('bestmove ')) {
+      const parts = line.split(/\s+/);
+      const bestmove = ['(none)', '0000'].includes(parts[1]) ? null : parts[1];
+      const ponder = parts[2] === 'ponder' ? parts[3] : undefined;
+      try {
+        const pos = active.chess.clone();
+        if (bestmove) {
+          const move = parseUci(bestmove);
+          if (!move || !pos.isLegal(move))
+            throw new Error(
+              'Stockfish devolvió una mejor jugada ilegal para la posición solicitada.',
+            );
+          pos.play(move);
+        } else if (pos.hasDests())
+          throw new Error(
+            'Stockfish no devolvió jugada en una posición con movimientos legales.',
+          );
+        if (ponder && bestmove) {
+          const move = parseUci(ponder);
+          if (!move || !pos.isLegal(move))
+            throw new Error('Stockfish devolvió una respuesta ponder ilegal.');
+        }
+        const result: EngineResult = {
+          searchId: active.id,
+          fen: active.fen,
+          bestmove,
+          ponder,
+          cancelled: active.cancelled || active.id !== this.desired,
+        };
+        this.active = null;
+        this.publish({
+          phase: 'ready',
+          ...(active.id === this.desired ? { best: result } : {}),
+        });
+        active.result.resolve(result);
+        active.finished.resolve();
+      } catch (error) {
+        this.fatal(
+          error instanceof Error ? error : new Error('Respuesta UCI inválida.'),
+        );
+      }
+      return;
+    }
+    if (active.id !== this.desired || active.cancelled) return;
+    const info = parseInfo(line);
+    if (info) {
+      if (info.pv?.length) {
+        const pos = active.chess.clone();
+        for (const uci of info.pv) {
+          const move = parseUci(uci);
+          if (!move || !pos.isLegal(move)) {
+            this.fatal(
+              new Error('Stockfish devolvió una variante principal ilegal.'),
+            );
+            return;
+          }
+          pos.play(move);
+        }
+      }
+      const previous = this.snapshot.lines.find(
+        (item) => item.multipv === info.multipv,
+      );
+      // Do not attach a score from one iteration to a PV from another.
+      const merged = info.pv || info.score ? info : { ...previous, ...info };
+      this.publish({
+        lines: [
+          ...this.snapshot.lines.filter(
+            (item) => item.multipv !== info.multipv,
+          ),
+          merged,
+        ].sort((a, b) => a.multipv - b.multipv),
+      });
+    }
+  }
+
+  initialize(): Promise<void> {
+    if (this.disposed)
+      return Promise.reject(new Error('El motor ya se ha liberado.'));
+    if (this.ready) return Promise.resolve();
+    if (this.initialization) return this.initialization;
+    this.initialization = this.load().finally(() => {
+      this.initialization = null;
+    });
+    return this.initialization;
+  }
+  private async load() {
+    this.publish({ phase: 'checking', error: null });
+    const capabilities = (
+      this.config.capabilities ?? detectEngineCapabilities
+    )();
+    this.capabilities = capabilities;
+    if (!capabilities.wasm) {
+      const error = new Error(
+        'Este navegador no dispone de WebAssembly compatible. No se puede ejecutar Stockfish.',
+      );
+      this.publish({ phase: 'error', error: error.message });
+      throw error;
+    }
+    const candidates: EngineVariant[] = [];
+    if (
+      capabilities.isolated &&
+      capabilities.sharedArrayBuffer &&
+      capabilities.sharedMemory
+    )
+      candidates.push('full-multi');
+    else if (
+      !this.snapshot.notices.some((notice) =>
+        notice.startsWith('Full multihilo no disponible'),
+      )
+    ) {
+      this.publish({
+        notices: [
+          ...this.snapshot.notices,
+          'Full multihilo no disponible: faltan aislamiento de origen, SharedArrayBuffer o memoria WASM compartida. Se intenta Full de un hilo.',
+        ],
+      });
+    }
+    candidates.push('full-single', 'lite-single');
+    for (const variant of candidates) {
+      if (this.disposed) throw new Error('Motor liberado durante la carga.');
+      if (this.blocked.has(variant)) continue;
+      this.cleanupWorker();
+      this.publish({
+        phase: 'loading',
+        variant,
+        options: [],
+        name: null,
+        error: null,
+      });
+      let loadTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const base =
+          this.config.baseUrl ??
+          new URL(
+            `engine/${ENGINE_DIRECTORY}/`,
+            new URL(import.meta.env.BASE_URL, window.location.href),
+          ).href;
+        this.controller = new AbortController();
+        loadTimer = setTimeout(
+          () => this.controller?.abort(),
+          this.config.initializationTimeoutMs ?? 90_000,
+        );
+        const paths = ['js', 'wasm'].map(
+          (extension) =>
+            new URL(`${VARIANTS[variant].file}.${extension}`, base).href,
+        );
+        for (const [index, path] of paths.entries()) {
+          const response = await (this.config.fetch ?? fetch)(path, {
+            method: 'HEAD',
+            signal: this.controller.signal,
+          });
+          if (!response.ok)
+            throw new EngineFailure(
+              `No se encuentra ${path} (${response.status}).`,
+            );
+          const mime = response.headers.get('content-type') ?? '';
+          if (
+            index === 0
+              ? !/(?:java|ecma)script/i.test(mime)
+              : !/^application\/wasm(?:;|$)/i.test(mime)
+          )
+            throw new EngineFailure(
+              `MIME incorrecto en ${path}: ${mime || 'ausente'}.`,
+            );
+        }
+        const token = this.generation;
+        this.worker = (this.config.createWorker ?? browserWorker)(paths[0]);
+        this.unsubscribeWorker = this.worker.subscribe(
+          (line) => {
+            if (token === this.generation) this.receive(line);
+          },
+          (message) => {
+            if (token === this.generation)
+              this.fatal(new EngineFailure(message));
+          },
+        );
+        this.publish({ phase: 'initializing' });
+        await this.exchange(
+          'uci',
+          'uciok',
+          this.config.initializationTimeoutMs ?? 90_000,
+        );
+        await this.exchange('isready', 'readyok');
+        this.ready = true;
+        if (variant === 'lite-single')
+          this.publish({
+            notices: [
+              ...this.snapshot.notices,
+              'Se utiliza Lite como último recurso. Su red NNUE es reducida y tiene menor fuerza que Full.',
+            ],
+          });
+        this.publish({ phase: 'ready', error: null });
+        return;
+      } catch (error) {
+        if (this.disposed) throw aborted();
+        this.rejectWaiters(
+          error instanceof Error ? error : new EngineFailure('Carga fallida.'),
+        );
+        this.blocked.add(variant);
+        this.cleanupWorker();
+        this.publish({
+          notices: [
+            ...this.snapshot.notices,
+            `${VARIANTS[variant].label} no pudo ejecutarse: ${error instanceof Error ? error.message : 'error desconocido'}.`,
+          ],
+        });
+      } finally {
+        clearTimeout(loadTimer);
+        this.controller = null;
+      }
+    }
+    const error = new EngineFailure(
+      'No se pudo ejecutar ninguna variante de Stockfish. Revisa compatibilidad, memoria y archivos JS/WASM.',
+    );
+    this.publish({ phase: 'error', error: error.message });
+    throw error;
+  }
+
+  private writeOption(name: string, value?: string | number | boolean) {
+    const option = this.snapshot.options.find((item) => item.name === name);
+    if (!option) throw new Error(`El motor no anuncia la opción ${name}.`);
+    const text = value === undefined ? '' : String(value);
+    if (/[\r\n]/.test(name + text)) throw new Error('Valor UCI inválido.');
+    if (
+      option.type === 'spin' &&
+      (!Number.isSafeInteger(Number(text)) ||
+        Number(text) < (option.min ?? -Infinity) ||
+        Number(text) > (option.max ?? Infinity))
+    )
+      throw new Error(`Valor fuera de rango para ${name}.`);
+    if (option.type === 'check' && !['true', 'false'].includes(text))
+      throw new Error(`Valor booleano inválido para ${name}.`);
+    if (option.type === 'combo' && !option.vars.includes(text))
+      throw new Error(`Valor no admitido para ${name}.`);
+    if (this.values.get(name) === text && option.type !== 'button') return;
+    this.send(
+      `setoption name ${name}${option.type === 'button' ? '' : ` value ${text}`}`,
+    );
+    this.values.set(name, text);
+  }
+  async isReady() {
+    return this.enqueue(async () => {
+      await this.initialize();
+      await this.exchange('isready', 'readyok');
+    });
+  }
+  async setOption(name: string, value?: string | number | boolean) {
+    return this.enqueue(async () => {
+      await this.initialize();
+      await this.stopInternal();
+      this.writeOption(name, value);
+      await this.exchange('isready', 'readyok');
+    });
+  }
+  async newGame() {
+    return this.enqueue(async () => {
+      await this.initialize();
+      await this.stopInternal();
+      this.send('ucinewgame');
+      this.gameId = null;
+      await this.exchange('isready', 'readyok');
+    });
+  }
+  async analyse(request: EngineRequest): Promise<EngineResult> {
+    const prepared = positionCommand(request.position);
+    const go = goCommand(request.limit);
+    const id = ++this.desired;
+    this.publish({
+      requestKey: `${request.gameId ?? ''}|${JSON.stringify(request.position)}`,
+      searchId: id,
+      fen: null,
+      lines: [],
+      best: null,
+    });
+    if (this.active) this.active.cancelled = true;
+    const result = deferred<EngineResult>();
+    // Attach immediately: worker errors can arrive before the queue finishes.
+    const outcome = result.promise.catch((error: Error) => {
+      throw error;
+    });
+    void outcome.catch(() => undefined);
+    try {
+      await this.enqueue(async () => {
+        if (id !== this.desired) throw aborted();
+        await this.initialize();
+        if (id !== this.desired) throw aborted();
+        await this.stopInternal();
+        if (id !== this.desired) throw aborted();
+        const gameId =
+          request.gameId ??
+          (request.position.type === 'startpos'
+            ? 'startpos'
+            : request.position.fen);
+        if (gameId !== this.gameId) {
+          this.send('ucinewgame');
+          await this.exchange('isready', 'readyok');
+          this.gameId = gameId;
+        }
+        const threads =
+          this.snapshot.variant === 'full-multi'
+            ? (request.options?.threads ??
+              Math.max(
+                1,
+                Math.min(4, Math.floor((this.capabilities?.cores ?? 2) / 2)),
+              ))
+            : 1;
+        const defaults: Record<string, number | boolean> = {
+          Threads: threads,
+          Hash: request.options?.hashMb ?? 128,
+          MultiPV: request.options?.multiPv ?? 3,
+          UCI_Chess960: false,
+          UCI_LimitStrength: false,
+          'Skill Level': 20,
+        };
+        for (const [name, value] of Object.entries(defaults))
+          if (this.snapshot.options.some((option) => option.name === name))
+            this.writeOption(name, value);
+        await this.exchange('isready', 'readyok');
+        if (id !== this.desired) throw aborted();
+        this.active = {
+          id,
+          chess: prepared.chess,
+          fen: chessFen(prepared.chess),
+          cancelled: false,
+          result,
+          finished: deferred<void>(),
+        };
+        this.publish({
+          phase: 'analyzing',
+          fen: this.active.fen,
+          searchId: id,
+          lines: [],
+          best: null,
+          error: null,
+          threads,
+        });
+        this.send(prepared.command);
+        this.send(go);
+      });
+      return await outcome;
+    } catch (error) {
+      const failure =
+        error instanceof Error ? error : new Error('Error de análisis.');
+      if (
+        id === this.desired &&
+        failure instanceof EngineFailure &&
+        !this.disposed &&
+        this.canFallback()
+      ) {
+        const variant = this.snapshot.variant;
+        if (variant) this.blocked.add(variant);
+        this.cleanupWorker();
+        this.publish({
+          notices: [
+            ...this.snapshot.notices,
+            `La variante ${variant ?? ''} falló durante la ejecución: ${failure.message}. Se intenta la siguiente variante disponible.`,
+          ],
+        });
+        return this.analyse(request);
+      }
+      if (failure.name !== 'AbortError' && !this.disposed)
+        this.publish({ phase: 'error', error: failure.message });
+      throw failure;
+    }
+  }
+  private async stopInternal() {
+    const active = this.active;
+    if (!active) return;
+    active.cancelled = true;
+    this.publish({ phase: 'stopping' });
+    this.send('stop');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        active.finished.promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new EngineFailure('Stockfish no respondió a stop.')),
+            this.config.commandTimeoutMs ?? 10_000,
+          );
+        }),
+      ]);
+      if (this.worker) await this.exchange('isready', 'readyok');
+    } catch (error) {
+      const failure =
+        error instanceof Error
+          ? error
+          : new EngineFailure('Cancelación fallida.');
+      this.fatal(failure);
+      throw failure;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  stop(): Promise<void> {
+    this.desired++;
+    if (this.active) this.active.cancelled = true;
+    return this.enqueue(() => this.stopInternal());
+  }
+  async quit(): Promise<void> {
+    await this.dispose();
+  }
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.desired++;
+    this.controller?.abort();
+    this.rejectWaiters(new Error('Motor liberado.'));
+    const active = this.active;
+    this.active = null;
+    active?.result.reject(aborted());
+    active?.finished.resolve();
+    try {
+      this.worker?.send('stop');
+      this.worker?.send('quit');
+    } catch {
+      /* Terminate even if the worker has already exited. */
+    }
+    // Let the official loader terminate its pthread pool, then force release.
+    if (this.worker)
+      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+    this.cleanupWorker();
+    this.publish({ phase: 'disposed', lines: [], best: null });
+    this.listeners.clear();
+  }
+}

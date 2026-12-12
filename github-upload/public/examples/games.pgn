@@ -1,0 +1,15 @@
+[Event "Ejemplo con variante"]
+[White "Blancas"]
+[Black "Negras"]
+[Result "*"]
+
+1. e4 (1. d4 d5) e5 2. Nf3 Nc6 3. Bb5 a6 *
+
+[Event "Inicio personalizado"]
+[White "Rey blanco"]
+[Black "Rey negro"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/4K3 b - - 0 23"]
+[Result "*"]
+
+23... Kf7 24. Kf2 *

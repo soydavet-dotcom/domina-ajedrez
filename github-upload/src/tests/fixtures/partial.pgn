@@ -1,0 +1,11 @@
+[Event "Válida"]
+[Result "*"]
+1. d4 d5 *
+
+[Event "Jugada ilegal"]
+[Result "*"]
+1. e4 e5 2. Bh6 *
+
+[Event "Token desconocido"]
+[Result "*"]
+1. e4 BASURA e5 *
