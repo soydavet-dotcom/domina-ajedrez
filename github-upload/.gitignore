@@ -1,0 +1,15 @@
+node_modules/
+dist/
+public/engine/
+public/engine-manifest.json
+src/features/engine/assets.generated.ts
+release/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
