@@ -10,3 +10,7 @@ coverage/
 .git/
 .env*
 *.log
+
+reports/
+public/sources/
+public/version.json

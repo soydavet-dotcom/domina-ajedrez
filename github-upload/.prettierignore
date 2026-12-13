@@ -8,3 +8,7 @@ package-lock.json
 LICENSE
 playwright-report/
 test-results/
+
+reports/
+public/sources/
+public/version.json

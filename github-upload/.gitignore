@@ -13,3 +13,7 @@ coverage/
 !.env.example
 .vercel/
 *.log
+
+reports/
+public/sources/
+public/version.json
