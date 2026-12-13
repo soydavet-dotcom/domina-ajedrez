@@ -1,5 +1,46 @@
 # Progreso de DÓMINA | AJEDREZ
 
+## Etapa 7 - Publicación Vercel Hobby verificada
+
+Fecha local: 2026-12-12 (America/Bogota). Aplicación publicada y comprobada en https://domina-ajedrez.vercel.app/ . Verificación de navegador real; Playwright remoto bloqueado por DNS del ejecutor, según detalle siguiente.
+
+### Completado
+
+- vercel.json: framework Vite, installCommand npm ci --include=dev, buildCommand npm run build, outputDirectory dist, COOP/COEP y nosniff. Node 24.x fijado en package.json/lockfile y .nvmrc.
+- Stockfish Full se prepara durante postinstall/prebuild desde npm bloqueado. Rutas engine/19.0.2-HASH con hash del contenido/metadatos e integridad npm, bundle actualizado automáticamente y caché inmutable de un año. Manifiesto fuera de la ruta inmutable y HTML con revalidación; MIME JS/WASM explícitos y CORP same-origin.
+- .gitignore/.vercelignore excluyen node_modules, dist, binarios generados, configuración de motor generada y release. Se limpian exclusivamente artefactos públicos regenerables del motor antes de copiarlos.
+- Workflow CI preparado localmente, sin sincronizar aún en la raíz del repositorio remoto. Sin secretos ni deploy tokens: npm ci, unitarias, lint, formato, build y prueba de Full real sobre preview. La publicación se delega a la integración nativa GitHub/Vercel.
+- deploy:verify exige un origen real, COOP/COEP, crossOriginIsolated, SAB/memoria compartida, manifiesto, seis rutas/MIME/caché/tamaños y búsqueda Full multihilo con mejor jugada legal según Chessops. Lite no permite aprobar una publicación. Capturas y reporte distinguen local (published false) de HTTPS remoto.
+- release:source prepara 92 archivos, unos 470 KB, en release/github-upload para subir fuentes preservando directorios, sin p.txt, credenciales, WASM, node_modules o .git.
+- DEPLOYMENT.md documenta los pasos exactos, límites consultados y alternativa condicional Cloudflare Pages: máximo 25 MiB, compilación oficial split=6 que incorpora el número de partes en el cargador; no basta dividir el WASM monolítico manualmente. No se implementa todavía esa alternativa porque no existe rechazo real de Vercel.
+- Repositorio público creado mediante la sesión del usuario: https://github.com/soydavet-dotcom/domina-ajedrez . Primer commit remoto confirmado: 1aa39846b7bf8ebff73333fed8f6c8e28d7e9f4e, con las fuentes dentro de github-upload. La carpeta del proyecto para Vercel será github-upload. El arrastre omitió archivos con punto; se enviaron por separado .gitignore, .vercelignore y .nvmrc en otro commit remoto. Los demás archivos de formato se sincronizan en el cierre; el workflow CI remoto queda pendiente (la integración nativa GitHub/Vercel ya está activa).
+
+### Verificación local aprobada
+
+- 104 pruebas unitarias, siete archivos; 31 pruebas Playwright en Chrome, incluidas las tres variantes WASM reales con rutas nuevas y regresiones de editor/importación/análisis/móvil.
+- npm run build, lint y format:check aprobados. deploy:verify sobre dist servido mediante vite preview aprobado: Full multihilo real, aislamiento y MIME/caché de los seis artefactos.
+- Consulta oficial de Vercel: el límite 100 MB de Static file uploads se describe como subida de fuentes por CLI. Se prefiere GitHub/build remoto; no se interpreta como garantía de aceptación del WASM generado. Full MT 99.076.105 bytes y Full single 99.169.054 bytes; seis JS/WASM 200.181.206 bytes. No se cambia a Lite para evitar límites de publicación.
+
+### Publicación y comprobación real
+
+- Proyecto domina-ajedrez en el equipo personal DaveT, plan Hobby confirmado en la interfaz. Root Directory github-upload; Vite, npm ci --include=dev, npm run build y dist detectados desde vercel.json. No se contrataron servicios ni pruebas Pro.
+- Despliegue inicial dpl_9hrgmYk5b9xRJU8vUboVf4m9LCas: estado Ready, duración 16 s; fuente main, commit 7747bf. Los logs confirman 145 paquetes instalados en 7 s, preparación de los seis archivos Stockfish, TypeScript/Vite exitosos y Deployment completed. Los cuatro avisos son de npm sobre cache-dir proporcionado por la infraestructura; no impidieron el build.
+- URL de producción obtenida de Vercel y abierta: https://domina-ajedrez.vercel.app/ . Chrome ejecutó Stockfish 19 WASM Multithreaded, cuatro hilos, profundidad 8 y tres líneas. Mejor jugada real 1. e4, ponder e5, evaluación +0.32 y 42.770 nodos desde la FEN inicial. Las líneas y bestmove pasan la validación Chessops del servicio antes de mostrarse.
+- DevTools Application > Frames > top confirma Secure context Yes, Cross-origin isolated Yes, SharedArrayBuffers available/transferable, COEP require-corp y política COOP efectiva same-origin-plus-coep. La respuesta HTTP del motor muestra COOP same-origin, COEP require-corp y CORP same-origin.
+- DevTools Network: HEAD de stockfish-19.wasm en engine/19.0.2-0046cba7ca20b817 devuelve 200, Content-Type application/wasm, Cache-Control public,max-age=31536000,immutable y X-Vercel-Cache HIT, con Brotli. JS devuelve 200 desde caché de disco, text/javascript; charset=utf-8 y la misma caché inmutable.
+- Liberar motor vuelve a Motor sin cargar. Una segunda descarga bajo el preset Slow 4G preexistente de DevTools agotó el timeout y anunció Full single; no fue una sustitución por hosting. Se cerraron las herramientas y se recargó la aplicación para dejarla en Editor, descargando el motor solo al activarlo. No se utilizó Lite para aprobar publicación.
+- deploy:verify contra el origen público no pudo navegar desde el proceso de pruebas: net::ERR_NAME_NOT_RESOLVED. Por eso el informe automático no se presenta como aprobado. Las comprobaciones anteriores se hicieron en el Chrome del usuario que sí alcanza el dominio, mediante UI de aplicación y paneles estándar de DevTools, sin eludir advertencias de seguridad de consola.
+- Se observó un favicon.ico 404, corregido indicando un favicon data vacío en index.html, sin inventar un recurso gráfico. Una extensión del navegador también intentó cargar CSS externo bloqueado por COEP; no pertenece al código de la app y no se relajó la política para permitirlo.
+
+### Bloqueos y pendientes
+
+- git init sigue devolviendo Permission denied al crear .git. No se ha creado commit local ni se elude la restricción. Los commits remotos de GitHub sí están confirmados; no sustituyen un commit local inexistente.
+- La instalación aislada local no se pudo completar por caché incompleta y DNS restringido. La instalación limpia sí está comprobada en el build remoto de Vercel descrito arriba.
+- GitHub App de Vercel autorizada por el usuario solo para domina-ajedrez. Integración y publicación completadas. Pendiente sincronizar el workflow CI en la raíz remota, auditoría transitiva y pruebas en dispositivos físicos.
+- Pendientes históricos de distribución: archivo de fuentes correspondientes/redes y auditoría transitiva documentados en THIRD_PARTY_NOTICES.md. No se afirma haber reconstruido el motor.
+
+---
+
 ## Etapa 6 - Stockfish 19 Full NNUE real
 
 Fecha: 2026-12-12. Implementación terminada; verificaciones finales registradas a continuación. Commit local bloqueado por permisos de .git.

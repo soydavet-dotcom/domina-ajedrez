@@ -96,7 +96,7 @@ Para distribución, servir junto a los binarios el código fuente correspondient
 
 ## Publicación Vercel Hobby
 
-Consulta [DEPLOYMENT.md](DEPLOYMENT.md): integración GitHub, npm ci, build estático dist, cabeceras, MIME y caché de motor con hash. `npm run release:source` exporta fuentes sin binarios a release/github-upload; `npm run deploy:verify -- URL_REAL` prueba el origen publicado con Full multihilo real. No hay URL pública confirmada todavía.
+Consulta [DEPLOYMENT.md](DEPLOYMENT.md): integración GitHub, npm ci, build estático dist, cabeceras, MIME y caché de motor con hash. `npm run release:source` exporta fuentes sin binarios a release/github-upload; `npm run deploy:verify -- URL_REAL` prueba el origen publicado con Full multihilo real. Publicado y probado en https://domina-ajedrez.vercel.app/ con Full multihilo real; el proyecto Vercel usa github-upload como Root Directory.
 
 ## Git
 

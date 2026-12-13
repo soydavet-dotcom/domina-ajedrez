@@ -1,6 +1,6 @@
 # Primera publicación en Vercel Hobby
 
-Estado: configuración y comprobación local preparadas. No hay una URL pública confirmada. Una prueba de localhost no acredita un despliegue de Vercel.
+Estado: publicado en https://domina-ajedrez.vercel.app/ mediante el repositorio https://github.com/soydavet-dotcom/domina-ajedrez . Root Directory: github-upload. Build remoto Ready; Full multihilo y aislamiento verificados en Chrome. La ejecución Playwright remota está bloqueada por el DNS del ejecutor; no se presenta como aprobada. Ver PROGRESS.md para evidencias y límites.
 
 ## Configuración
 

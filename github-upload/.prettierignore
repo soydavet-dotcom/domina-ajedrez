@@ -1,0 +1,10 @@
+node_modules/
+dist/
+public/engine/
+public/engine-manifest.json
+src/features/engine/assets.generated.ts
+release/
+package-lock.json
+LICENSE
+playwright-report/
+test-results/
