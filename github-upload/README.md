@@ -1,136 +1,104 @@
-# DÓMINA | AJEDREZ
+# DÓMINA | AJEDREZ 1.0.0
 
-Base de una SPA de edición de posiciones y análisis local de ajedrez. Código propio bajo GPL-3.0-or-later, sin garantía; consultar LICENSE y THIRD_PARTY_NOTICES.md.
+Editor de posiciones y análisis de ajedrez en español, ejecutado localmente en el navegador con **Stockfish 19 Full NNUE**. Sin backend, cuentas de aplicación, API keys, telemetría ni servicios de pago. Software GPL-3.0-or-later, sin garantía: [LICENSE](LICENSE), [COPYRIGHT.md](COPYRIGHT.md) y [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-Estado actual: editor libre, importación local de FEN/PGN/ASCII y modo Análisis con jugadas legales, destinos, SAN, variantes, coronación y finales. Chessops mantiene las posiciones y reglas, y Chessground representa el tablero marrón con Cburnett. Stockfish 19 Full NNUE está conectado mediante un Worker UCI real; se activa con «Iniciar análisis del motor». Los resultados concretos de verificación están en PROGRESS.md.
+## Funcionalidades y tecnologías
 
-## Requisitos y arranque
+- Editor: doce piezas, mover/reemplazar/eliminar, vaciar/restaurar, deshacer/rehacer, orientación y metadatos. FEN automática y validación antes de analizar.
+- Importación local de FEN, PGN, TXT y ASCII; texto, selector y archivos soltados; múltiples posiciones/partidas, SetUp/FEN y variantes. [Formatos y ejemplos](IMPORT_FORMATS.md).
+- Análisis legal, coronación, jaque/mate/ahogado y tablas, SAN e historial con ramas. [Uso](ANALYSIS.md).
+- Motor Full multihilo preferente, evaluación desde blancas, mates, MultiPV 1/2/3/5, flecha y estadísticas. Opciones UCI, perfiles, análisis automático cancelable y reproducción de PV. [Motor](ENGINE.md).
+- Biblioteca LocalStorage, notas, copias JSON, exportación FEN/PGN, sesión recuperable y enlaces de posición. [Biblioteca](LIBRARY.md).
 
-Node.js 24.x (LTS, versión mayor fijada para Vercel), npm y acceso al registro npm. Stockfish Full implica una descarga considerable y requiere un navegador moderno con WASM. No se necesitan API keys, backend ni cuentas de aplicación.
+| Componente               | Versión fijada             |
+| ------------------------ | -------------------------- |
+| React / React DOM        | 19.3.1                     |
+| TypeScript / Vite        | 6.0.3 / 8.4.2              |
+| @lichess-org/chessground | 10.5.0                     |
+| Chessops                 | 0.15.2                     |
+| Stockfish.js de nmrugg   | 19.0.2, motor Stockfish 19 |
+| Vitest / Playwright      | 5.1.2 / 1.66.0             |
+
+Chessground representa el tablero marrón con piezas Cburnett; Chessops aplica las reglas. No se incluye un motor ni tablero propios ni logotipos de otras plataformas. La interfaz adapta el tablero arriba y controles debajo en móvil; admite operación por teclado.
+
+## Instalación y desarrollo
+
+Requiere **Node.js 24.x**, npm, tar y acceso a npm/GitHub y al servidor oficial de redes Stockfish durante instalación/build. package-lock.json fija las versiones e integridades.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Abrir http://127.0.0.1:5173. El servidor se enlaza solo a loopback. Para probar desde otro dispositivo de la red se necesitará configurar HTTPS y un host accesible; HTTP sobre una IP de red no habilita el contexto seguro requerido por SharedArrayBuffer.
+Abrir http://127.0.0.1:5173. En PowerShell que bloquee npm.ps1, usar `npm.cmd ci` y `npm.cmd run dev`; no hace falta cambiar la política de ejecución. postinstall prepara JS/WASM originales. No subir node_modules, dist ni binarios generados a Git.
 
-package-lock.json ya existe y las dependencias directas están fijadas a las versiones instaladas y comprobadas: React 19.3.1, Chessground 10.5.0, Chessops 0.15.2 y Stockfish 19.0.2. Para instalaciones posteriores usa `npm ci` (en PowerShell restringido, `npm.cmd ci`). El bloqueo DNS de etapas anteriores queda como registro histórico, no como estado actual del proyecto instalado.
+El motor solo se descarga al pulsar **Iniciar análisis del motor**. Full WASM ocupa aproximadamente 94,5 MiB por variante; no se descarga Lite si Full funciona. El build obtiene también fuentes/redes para su distribución GPL; esas descargas no ocurren durante el uso normal del tablero.
 
-## Importación local
+Vite dev/preview configura COOP `same-origin` y COEP `require-corp`. Multihilo requiere WebAssembly, SharedArrayBuffer y crossOriginIsolated=true en contexto seguro. Loopback funciona sin configurar HTTPS; para teléfonos en la LAN se necesita un origen HTTPS accesible. HTTP sobre una IP local no habilita SharedArrayBuffer.
 
-Pulsa **Importar**, pega texto FEN/PGN/ASCII o selecciona archivos `.fen`, `.pgn` y `.txt`. También puedes soltarlos sobre la aplicación. Revisa el selector y la vista previa; la posición actual solo se sustituye al pulsar **Importar posición** y pasar la validación. Las entradas incorrectas quedan bloqueadas sin ocultar las demás entradas válidas.
-
-Los PGN respetan SetUp/FEN y permiten navegar desde la posición inicial por todas las jugadas y variantes, y analizar la posición seleccionada. El ASCII solicita explícitamente los metadatos ausentes. Los archivos se procesan en memoria del navegador; no se suben a servidores. Consulta [IMPORT_FORMATS.md](IMPORT_FORMATS.md) para la especificación, ejemplos descargables, límites y pruebas.
-
-## Comandos configurados
-
-| Comando                | Propósito                                                   |
-| ---------------------- | ----------------------------------------------------------- |
-| npm run dev            | Prepara los binarios y arranca Vite en 5173                 |
-| npm run build          | Prepara binarios, comprueba tipos y genera dist             |
-| npm run preview        | Sirve dist en 4173 con las mismas cabeceras                 |
-| npm test               | Ejecuta los tests unitarios con Vitest                      |
-| npm run test:watch     | Vitest interactivo                                          |
-| npm run test:e2e       | Prueba de carga, aislamiento y MIME WASM con Playwright     |
-| npm run lint           | ESLint con configuración plana y TypeScript                 |
-| npm run format         | Aplica Prettier                                             |
-| npm run format:check   | Comprueba formato                                           |
-| npm run engine:prepare | Copia JS/WASM Full y reserva Lite desde Stockfish instalado |
-
-Instalar el navegador de pruebas una vez mediante `npx playwright install chromium`. Las pruebas E2E inician el servidor de desarrollo automáticamente. En CI no reutilizan servidores existentes.
-
-## Estructura
-
-src/components compone el espacio de trabajo. src/features/board integra Chessground y las herramientas; analysis mantiene el árbol de posiciones Chessops y sus controles, e history muestra el historial SAN. import-export procesa los formatos locales. services contiene la proyección de posiciones a FEN; styles contiene CSS y tests las pruebas unitarias y E2E. Los directorios sin implementación conservan únicamente .gitkeep.
-
-## Editor de posiciones
-
-El modo inicial es Editor. Arrastrar cualquiera de las 12 piezas de la paleta al tablero utiliza dragNewPiece de Chessground, con reemplazo de la casilla de destino. También se puede seleccionar una pieza y tocar/clicar la casilla. Elegir «Mover piezas» permite trasladar piezas libremente, sin promoción ni enroque automático. «Borrar piezas», clic derecho o soltar una pieza existente fuera del tablero la eliminan.
-
-Los controles editan turno, cuatro derechos de enroque, casilla al paso y contadores. El campo FEN es de solo lectura y refleja todos los campos del borrador; se puede seleccionar y copiar. «Vaciar tablero» deja el tablero vacío, sin derechos de enroque ni captura al paso, turno blanco y contadores 0/1. «Posición inicial» restaura todos los datos iniciales. Ambas operaciones se pueden deshacer.
-
-Deshacer/rehacer conserva piezas y todos los metadatos. Una nueva modificación descarta el futuro; cambiar de herramienta, orientación o visibilidad de coordenadas no añade entradas al historial. El historial del editor es distinto del árbol SAN del modo Análisis, donde retroceder y jugar otra continuación conserva las variantes anteriores.
-
-«Analizar posición» y la pestaña Análisis están deshabilitados mientras existan errores. El cambio de modo vuelve a validar con Chessops y conserva los metadatos completos. En Análisis solo se permiten jugadas legales; volver a Editor copia la posición actual. Si se modifica el borrador y se vuelve a Análisis comienza un árbol nuevo; sin cambios se conserva el existente. El cambio de modo no descarga el motor hasta pulsar «Iniciar análisis del motor».
-
-## Análisis del tablero
-
-Selecciona una pieza para ver los destinos legales, mueve por arrastre o clic/toque y consulta SAN y FEN. Se implementan capturas, enroques, captura al paso y selección explícita de las cuatro piezas de coronación. Inicio/Anterior/Siguiente/Final y el selector de posiciones permiten navegar y crear variantes sin borrar otras ramas.
-
-Se muestran jaque, mate, ahogado y tablas reconocidas. Las repeticiones se calculan sobre la rama real del PGN o las jugadas realizadas desde la raíz; no se inventa un historial anterior a una FEN. Las tablas reclamables y automáticas se tratan por separado. Consulta [ANALYSIS.md](ANALYSIS.md) para las reglas aplicadas, límites, arquitectura, ejemplos FEN y pruebas.
-
-La validación usa parseBoardFen, parseFen y Chess.fromSetup de Chessops. Se detallan ausencia/duplicación de reyes y peones en las filas extremas. Se comprueban además los reyes/torres requeridos por cada derecho y la coherencia de casilla al paso, turno, último peón, casilla de origen vacía y contador cero. Una casilla al paso tras avance doble no requiere que exista un peón adyacente capaz de capturar. No se borran silenciosamente derechos ni casillas inconsistentes. La comprobación no constituye una prueba de alcanzabilidad histórica de la posición.
-
-Tras recuperar la instalación:
+## Compilación de producción
 
 ```sh
-npm test
-npm run test:e2e -- src/tests/e2e/editor.spec.ts
 npm run build
+npm run release:verify
+npm run preview
 ```
 
-Las pruebas unitarias cubren FEN, errores e historial. Las E2E cubren arrastre de las 12 piezas, reemplazo, movimiento libre, borrado, deshacer/rehacer, metadatos, cambio de modo y colocación/borrado por toque tras girar. Ya se han ejecutado en Chrome; los resultados actuales están en PROGRESS.md.
+Abrir http://127.0.0.1:4173. El build comprueba tipos, prepara recursos/fuentes/licencias y genera dist. release:verify revisa versión, hashes, exclusión de herramientas de test y patrones comunes de secretos; no demuestra ausencia absoluta de credenciales.
 
-## Verificación visual
-
-`npm run test:e2e -- src/tests/e2e/workspace.spec.ts` verifica geometría del tablero, piezas y recursos cargados, coordenadas, orientación, selector de modo y ausencia de desbordamiento horizontal en 1440×900, 768×1024, 390×844 y 320×740. Genera capturas completas adjuntas a los resultados de Playwright en test-results. La suite de importación añade una captura del diálogo en móvil; se ha revisado visualmente. La emulación no sustituye una prueba en un dispositivo físico.
-
-El CSS de composición usa modo oscuro sobrio, panel a la derecha en escritorio y debajo del tablero hasta 960px. El tablero y las piezas se dibujan exclusivamente con Chessground y sus recursos oficiales. La franja de evaluación permanece vacía hasta disponer de resultados reales.
-
-Esta distribución actualiza la estructura inicialmente propuesta en ARCHITECTURE.md: las reglas y adaptadores se ubican cerca de cada feature y los servicios compartidos se reservan en services. La importación utiliza adaptadores tipados en features/import-export.
-
-## Stockfish Full y reproducibilidad
-
-Se solicita exactamente stockfish@19.0.2. La publicación oficial v19.0.2 y su README documentan el motor Stockfish 19 y sus artefactos Full. `postinstall`, `predev` y `prebuild` ejecutan scripts/prepare-engine.mjs. Este script verifica la versión y copia desde node_modules/stockfish/bin los pares stockfish-19.js/.wasm, stockfish-19-single.js/.wasm y stockfish-19-lite-single.js/.wasm, además de Copying.txt, a public/engine/VERSION-HASH. No recompila ni modifica el motor. Si falta un archivo, falla explícitamente.
-
-El lockfile fija la integridad del paquete npm. El script registra SHA-256 y tamaño de cada archivo copiado en public/engine-manifest.json, junto con versión e integridad del paquete. Los hashes del manifiesto son un inventario de lo instalado; la comprobación de integridad del archivo descargado corresponde a npm y al lockfile. No se descargan binarios desde una URL mutable independiente. Ni node_modules, ni public/engine, ni dist se versionan. Vite copia los archivos públicos a dist; se sirven desde el mismo origen. No se empaqueta el cargador del motor como módulo ES.
-
-La preparación de los seis archivos y la ejecución real de Full multihilo, Full de un hilo y Lite de reserva están verificadas en Chrome. Full tiene prioridad; cada sustitución se anuncia. Consulta [ENGINE.md](ENGINE.md) para controles, protocolo, límites, recursos y pruebas.
-
-## Cabeceras y distribución estática
-
-Vite dev y preview configuran COOP: same-origin y COEP: require-corp. vercel.json propone las mismas cabeceras para el build estático. En localhost/loopback el navegador permite un contexto seguro. Comprobar `crossOriginIsolated === true`, disponibilidad de SharedArrayBuffer y MIME application/wasm antes de integrar el motor multihilo. No se ha verificado Vercel en esta etapa.
-
-Para distribución, servir junto a los binarios el código fuente correspondiente, licencias y avisos, con acceso claro desde la futura interfaz. THIRD_PARTY_NOTICES.md detalla los pendientes. El empaquetado completo de fuentes correspondiente continúa pendiente antes de una distribución pública.
-
-## Publicación Vercel Hobby
-
-Consulta [DEPLOYMENT.md](DEPLOYMENT.md): integración GitHub, npm ci, build estático dist, cabeceras, MIME y caché de motor con hash. `npm run release:source` exporta fuentes sin binarios a release/github-upload; `npm run deploy:verify -- URL_REAL` prueba el origen publicado con Full multihilo real. Publicado y probado en https://domina-ajedrez.vercel.app/ con Full multihilo real; el proyecto Vercel usa github-upload como Root Directory.
-
-## Git
-
-La creación de .git está bloqueada por permisos en este entorno. Desde una terminal local con permisos, después de resolver las dependencias y pasar las verificaciones:
+Verificación con navegador y motor real:
 
 ```sh
-git init
-git add .
-git diff --cached --check
-git commit -m "feat: integrate real Stockfish 19 Full NNUE analysis"
+npm run deploy:verify -- http://127.0.0.1:4175/ --local
 ```
 
-No se ha configurado un remoto ni publicado nada. El cierre de etapa sigue pendiente; consultar PROGRESS.md.
+El comando inicia su propio preview: no abrir otro servidor en ese puerto. Comprueba aislamiento, rutas, tamaños, MIME/caché, Full multihilo, jugada legal, móvil y errores de ejecución. Una comprobación local no certifica una publicación.
 
-## Documentación oficial revisada
+## Pruebas y GitHub Actions
 
-- https://react.dev/learn
-- https://www.typescriptlang.org/tsconfig/strict.html
-- https://vite.dev/guide/
-- https://github.com/lichess-org/chessground
-- https://github.com/lichess-org/chessground/blob/master/package.json
-- https://github.com/niklasf/chessops
-- https://niklasf.github.io/chessops/interfaces/setup.Setup.html
-- https://niklasf.github.io/chessops/classes/chess.Chess.html
-- https://niklasf.github.io/chessops/enums/chess.IllegalSetup.html
-- https://niklasf.github.io/chessops/modules/fen.html
-- https://github.com/lichess-org/chessground/blob/master/src/config.ts
-- https://github.com/lichess-org/chessground/blob/master/src/api.ts
-- https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2
-- https://raw.githubusercontent.com/nmrugg/stockfish.js/master/README.md
-- https://vitest.dev/guide/
-- https://playwright.dev/docs/intro
-- https://eslint.org/docs/latest/use/configure/configuration-files
-- https://prettier.io/docs/install
-- https://vercel.com/docs/project-configuration
+```sh
+npm run lint
+npm run format:check
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run test:performance -- --project=chrome
+```
 
-Consulta realizada el 2026-12-12. La comprobación de documentación no acredita que las dependencias estén instaladas o probadas.
+Si Chrome está instalado, en PowerShell se puede usar `$env:PLAYWRIGHT_CHANNEL='chrome'`. La suite normal usa Chromium descargado si no se configura canal. Las pruebas de rendimiento Chrome requieren Chrome instalado. No ejecutar build mientras corren E2E: ambos preparan recursos del motor. Los transportes controlados se limitan a tests de errores UCI; el navegador ejecuta WASM real, incluidos mates y signos.
+
+`.github/workflows/check.yml` verifica cada push/PR y permite ejecución manual: npm ci, unidades, lint/formato, E2E, build, revisión de distribución y Full real sobre dist. Permisos de solo lectura; no necesita secretos ni servicios de pago. [QA_REPORT.md](QA_REPORT.md) y [RELEASE_REPORT.md](RELEASE_REPORT.md) distinguen resultados locales, CI y dispositivos reales.
+
+## Publicación gratuita en Vercel Hobby
+
+1. Subir fuentes a un repositorio personal de GitHub, conservando package-lock.json y `.github/`. Excluir node_modules, release, dist y public/engine o public/sources generados.
+2. En Vercel, importar el repositorio con cuenta personal y plan **Hobby**. No activar Pro ni añadir servicios.
+3. Framework Vite, Node 24.x, instalación `npm ci --include=dev`, Build command `npm run build`, Output directory `dist`. vercel.json fija cabeceras, MIME y caché. No se requieren variables secretas.
+4. El build genera JS/WASM, fuentes y redes desde versiones/hash fijados. Así no se sube el gran motor como fuentes al hosting.
+5. Verificar la URL real: `npm run deploy:verify -- https://TU-URL-REAL/`. Exigir Full multihilo y crossOriginIsolated=true en equipos compatibles; no aceptar Lite como arreglo de hosting.
+
+El alias existente es https://domina-ajedrez.vercel.app/ . Su presencia no demuestra que contenga 1.0.0: consultar RELEASE_REPORT.md. [DEPLOYMENT.md](DEPLOYMENT.md) conserva verificaciones históricas. La [documentación oficial de límites](https://vercel.com/docs/limits), revisada el 2026-12-13, limita a 100 MB las **fuentes subidas mediante CLI** en Hobby; no debe confundirse ese límite con el tamaño de salida del build. Se recomienda integración Git con generación durante build. Full y su red fuente más grande miden menos de 100 MB cada uno. Los recursos versionados del motor usan caché HTTP de un año.
+
+## Actualizar Stockfish
+
+1. Revisar release oficial de [Stockfish.js](https://github.com/nmrugg/stockfish.js), licencias y redes. Fijar una versión estable exacta y regenerar package-lock.json.
+2. Actualizar versión/nombres en scripts/prepare-engine.mjs, referencias del servicio y pruebas. Registrar revisión completa, toolchain, URLs y hashes en sources.lock.json.
+3. Adaptar scripts/rebuild-stockfish.sh y [SOURCE_CODE.md](SOURCE_CODE.md) al build oficial. No mezclar JS/WASM de versiones o variantes diferentes.
+4. Ejecutar instalación limpia, todas las pruebas, build, release:verify y verificación pública. Comprobar opciones UCI, progreso, cancelación, mates, signos y MultiPV; repetir la revisión de licencias.
+
+Los JS/WASM de esta versión se copian originales desde npm. Se proporcionan fuentes, redes y script de reconstrucción C++; **esa compilación no se ha ejecutado en este Windows sin Emscripten** ni se promete identidad byte por byte de una recompilación. Instrucciones completas en SOURCE_CODE.md.
+
+## Modificar tablero y piezas
+
+Los imports de Chessground están en `src/features/board/ChessBoard.tsx`: base, brown y cburnett del paquete. Conservar la base y elegir otros recursos abiertos compatibles con Chessground; revisar licencia/atribución antes de distribuir. Ajustar las clases `brown cburnett` de ese componente y los selectores de la paleta en `src/styles/global.css`. No cambiar las reglas para modificar apariencia ni dibujar piezas propias. Actualizar THIRD_PARTY_LICENSES.md y las fuentes publicadas de cualquier recurso nuevo.
+
+## Limitaciones y datos locales
+
+- Full consume mucha memoria/CPU y batería; ajustar Threads/Hash al dispositivo. Si falla, se anuncia Full de un hilo y, finalmente, Lite. Lite también puede elegirse explícitamente; nunca se presenta como Full ni se limita el Elo del motor.
+- Android/iOS físicos, Safari real y lectores de pantalla completos pendientes; emulación móvil/WebKit no equivalen a esos dispositivos. Edge/Firefox tuvieron bloqueos de automatización del entorno.
+- Validación no demuestra alcanzabilidad histórica. Una FEN aislada no contiene repeticiones previas. El PGN regenerado conserva jugadas/variantes, pero no todos los comentarios/NAG; las copias pueden conservar el texto original.
+- LocalStorage pertenece a navegador/origen: borrar sus datos elimina biblioteca y sesión. Exportar JSON periódicamente; no hay sincronización.
+- Primera carga y build requieren red. No hay service worker ni promesa de funcionamiento offline completo.
+- Herramienta de estudio; no incorpora asistencia conectada a partidas competitivas de otras plataformas.
+
+Las fuentes correspondientes y licencias se sirven en `/sources/index.html` junto a cada build. Las pruebas permanecen en el código abierto; no se importan como módulos de producción.

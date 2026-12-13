@@ -34,6 +34,8 @@ const rootFiles = new Set([
   'vercel.json',
   'vite.config.ts',
   'playwright.config.ts',
+  'playwright.performance.config.ts',
+  'sources.lock.json',
   'eslint.config.js',
   '.prettierrc.json',
   'LICENSE',
@@ -42,6 +44,7 @@ const rootFiles = new Set([
   '.vercelignore',
   '.prettierignore',
   '.nvmrc',
+  '.npmrc',
 ]);
 for (const item of await readdir(root, { withFileTypes: true })) {
   if (

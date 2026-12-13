@@ -17,7 +17,7 @@ import {
   StockfishEngine,
   type EngineWorker,
 } from '../services/StockfishEngine';
-import { scoreLabel } from '../features/engine/EnginePanel';
+import { scoreLabel } from '../features/engine/presentation';
 
 describe('protocolo UCI', () => {
   it('procesa todos los campos de información y los límites', () => {
@@ -121,7 +121,7 @@ describe('protocolo UCI', () => {
 
 // Transport doubles only test protocol sequencing/failures; real NNUE calculation
 // and move legality are exercised separately by engine.spec.ts in Chrome.
-function harness(failFirst = false) {
+function harness(failFirst = false, manualStop = false) {
   const commands: string[] = [];
   let line: (text: string) => void = () => undefined;
   let created = 0;
@@ -144,7 +144,8 @@ function harness(failFirst = false) {
         },
       })) as typeof fetch,
     createWorker: (): EngineWorker => {
-      const fail = failFirst && created++ === 0;
+      const fail = failFirst && created === 0;
+      created++;
       return {
         subscribe: (onLine) => {
           line = onLine;
@@ -164,10 +165,16 @@ function harness(failFirst = false) {
               line('option name Hash type spin default 16 min 1 max 1024');
               line('option name Threads type spin default 1 min 1 max 16');
               line('option name MultiPV type spin default 1 min 1 max 256');
+              line('option name Skill Level type spin default 3 min 0 max 7');
+              line('option name UCI_LimitStrength type check default true');
+              line(
+                'option name UCI_Elo type spin default 1500 min 1320 max 3190',
+              );
               line('uciok');
             }
             if (command === 'isready') line('readyok');
-            if (command === 'stop') line('bestmove e2e4 ponder e7e5');
+            if (command === 'stop' && !manualStop)
+              line('bestmove e2e4 ponder e7e5');
           });
         },
       };
@@ -182,6 +189,141 @@ function harness(failFirst = false) {
 }
 
 describe('StockfishEngine: estados y sincronización', () => {
+  it('aplica recursos, máximos anunciados y fuerza completa por UCI antes de go', async () => {
+    const h = harness();
+    const search = h.engine.analyse({
+      position: { type: 'startpos' },
+      limit: { type: 'movetime', milliseconds: 1000 },
+      options: { threads: 2, hashMb: 64, multiPv: 5 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const go = h.commands.indexOf('go movetime 1000');
+    expect(go).toBeGreaterThan(0);
+    expect(h.commands.slice(0, go)).toEqual(
+      expect.arrayContaining([
+        'setoption name Threads value 2',
+        'setoption name Hash value 64',
+        'setoption name MultiPV value 5',
+        'setoption name Skill Level value 7',
+        'setoption name UCI_LimitStrength value false',
+      ]),
+    );
+    expect(h.commands.some((command) => command.includes('UCI_Elo'))).toBe(
+      false,
+    );
+    h.emit('bestmove e2e4');
+    await search;
+    expect(h.engine.getSnapshot().appliedOptions).toMatchObject({
+      Threads: '2',
+      Hash: '64',
+      MultiPV: '5',
+      'Skill Level': '7',
+      UCI_LimitStrength: 'false',
+    });
+    await h.engine.dispose();
+  });
+  it('ajusta solicitudes fuera del rango UCI y anuncia lo aplicado', async () => {
+    const h = harness();
+    const search = h.engine.analyse({
+      position: { type: 'startpos' },
+      limit: { type: 'depth', depth: 4 },
+      options: { threads: 30, hashMb: 2048, multiPv: 300 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.commands).toEqual(
+      expect.arrayContaining([
+        'setoption name Threads value 16',
+        'setoption name Hash value 1024',
+        'setoption name MultiPV value 256',
+      ]),
+    );
+    h.emit('bestmove e2e4');
+    await search;
+    expect(h.engine.getSnapshot().notices).toHaveLength(3);
+    await h.engine.dispose();
+  });
+  it('identifica sesiones y descarta info obsoleta hasta cerrar stop/bestmove/readyok', async () => {
+    const h = harness(false, true);
+    const first = h.engine.analyse({
+      sessionId: 'old-session',
+      position: { type: 'startpos' },
+      limit: { type: 'infinite' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    h.emit('info depth 5 score cp 80 pv e2e4 e7e5');
+    const second = h.engine.analyse({
+      sessionId: 'new-session',
+      position: { type: 'startpos', moves: ['d2d4'] },
+      limit: { type: 'depth', depth: 6 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.commands).toContain('stop');
+    expect(h.commands).not.toContain('position startpos moves d2d4');
+    h.emit('info depth 40 score cp 999 pv e2e4');
+    expect(h.engine.getSnapshot().lines).toEqual([]);
+    h.emit('bestmove e2e4 ponder e7e5');
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const stop = h.commands.indexOf('stop');
+    const position = h.commands.indexOf('position startpos moves d2d4');
+    expect(h.commands.slice(stop, position)).toContain('isready');
+    expect(position).toBeGreaterThan(stop);
+    expect(h.engine.getSnapshot()).toMatchObject({
+      sessionId: 'new-session',
+      lines: [],
+      best: null,
+    });
+    h.emit('info depth 6 score cp 10 pv d7d5');
+    h.emit('bestmove d7d5');
+    await second;
+    expect(h.engine.getSnapshot().lines[0].score?.value).toBe(10);
+    expect(h.engine.getSnapshot().best?.bestmove).toBe('d7d5');
+    await h.engine.dispose();
+  });
+  it('agrupa notificaciones progresivas sin retrasar resultados UCI finales', async () => {
+    const h = harness();
+    let notifications = 0;
+    h.engine.subscribe(() => notifications++);
+    const search = h.engine.analyse({
+      position: { type: 'startpos' },
+      limit: { type: 'infinite' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const before = notifications;
+    for (let nodes = 0; nodes < 1000; nodes++)
+      h.emit(`info depth 4 score cp 20 nodes ${nodes} pv e2e4 e7e5`);
+    expect(h.engine.getSnapshot().lines[0].nodes).toBe(999);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(notifications - before).toBeLessThanOrEqual(2);
+    h.emit('bestmove e2e4');
+    await search;
+    expect(h.engine.getSnapshot().best?.bestmove).toBe('e2e4');
+    await h.engine.dispose();
+  });
+  it('recrea el grupo al cambiar Threads y reutiliza el protocolo entre posiciones', async () => {
+    const h = harness();
+    const first = h.engine.analyse({
+      position: { type: 'startpos' },
+      limit: { type: 'depth', depth: 4 },
+      options: { threads: 2 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    h.emit('bestmove e2e4');
+    await first;
+    const next = h.engine.analyse({
+      position: { type: 'startpos' },
+      limit: { type: 'depth', depth: 4 },
+      options: { threads: 4 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.commands.filter((command) => command === 'uci')).toHaveLength(2);
+    expect(h.terminated()).toBe(1);
+    expect(h.engine.getSnapshot().threads).toBe(4);
+    h.emit('bestmove e2e4');
+    await next;
+    await h.engine.dispose();
+    expect(h.terminated()).toBe(2);
+  });
   it('cancela solicitudes pendientes sin enviar go', async () => {
     const h = harness();
     const search = h.engine.analyse({

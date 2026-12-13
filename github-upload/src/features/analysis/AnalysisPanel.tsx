@@ -1,3 +1,4 @@
+import type { PrincipalPlayback } from '../../hooks/usePrincipalPlayback';
 import type { Dispatch } from 'react';
 import type { Piece } from 'chessops/types';
 import type { WorkspaceMode } from '../../types/workspace';
@@ -5,7 +6,7 @@ import { MoveHistory } from '../history/MoveHistory';
 import { EditorPanel } from '../editor/EditorPanel';
 import type { EditorAction, EditorHistory } from '../editor/editorReducer';
 import type { EditorPosition, EditorTool } from '../editor/position';
-import type { AnalysisState } from './analysisState';
+import { analysisStatus, type AnalysisState } from './analysisState';
 import { PositionStatus } from './PositionStatus';
 import type { StockfishController } from '../../hooks/useStockfishEngine';
 import { EnginePanel } from '../engine/EnginePanel';
@@ -23,6 +24,10 @@ interface AnalysisPanelProps {
   analysis: AnalysisState;
   engine: StockfishController;
   position: EditorPosition;
+  playback: PrincipalPlayback;
+  onPlayBest: () => void;
+  onPlayPrincipal: () => void;
+  onExplore: (moves: string[]) => void;
   onClaim: (uci?: string) => void;
   onNavigate: (cursor: number) => void;
 }
@@ -41,6 +46,10 @@ export function AnalysisPanel({
   engine,
   position,
   onClaim,
+  onExplore,
+  playback,
+  onPlayBest,
+  onPlayPrincipal,
   onNavigate,
 }: AnalysisPanelProps) {
   return (
@@ -90,6 +99,15 @@ export function AnalysisPanel({
           <PositionStatus state={analysis} onClaim={onClaim} />
           <EnginePanel
             controller={engine}
+            playback={playback}
+            onPlayBest={onPlayBest}
+            onPlayPrincipal={onPlayPrincipal}
+            onExplore={onExplore}
+            terminalMessage={
+              analysisStatus(analysis).terminal
+                ? analysisStatus(analysis).message
+                : undefined
+            }
             chess={analysis.nodes[analysis.cursor].chess}
           />
         </section>

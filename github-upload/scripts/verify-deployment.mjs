@@ -2,7 +2,7 @@ import { chromium, expect } from '@playwright/test';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const input = process.argv[2];
 if (!input) throw new Error('Uso: npm run deploy:verify -- URL_REAL [--local]');
@@ -31,6 +31,9 @@ const report = {
   variant: null,
   bestmove: null,
 };
+const application = JSON.parse(
+  await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+).version;
 try {
   if (local) {
     const { preview } = await import('vite');
@@ -50,6 +53,40 @@ try {
   });
   expect(document?.ok()).toBe(true);
   expect(new URL(page.url()).origin).toBe(url.origin);
+  const versionResponse = await page.request.get('/version.json');
+  expect(versionResponse.ok(), 'La publicación debe incluir version.json').toBe(
+    true,
+  );
+  const publishedVersion = await versionResponse.json();
+  expect(
+    publishedVersion.application,
+    'Versión publicada de la aplicación',
+  ).toBe(application);
+  report.applicationVersion = publishedVersion.application;
+  await expect(page.locator('.app-footer')).toContainText(`v${application}`);
+  const sourcesPage = await page.request.get('/sources/index.html');
+  expect(
+    sourcesPage.ok(),
+    'Acceso público a las fuentes correspondientes',
+  ).toBe(true);
+  const sourceManifestResponse = await page.request.get(
+    '/sources/manifest.json',
+  );
+  expect(sourceManifestResponse.ok()).toBe(true);
+  const sourceManifest = await sourceManifestResponse.json();
+  expect(sourceManifest.application).toBe(application);
+  for (const file of sourceManifest.files) {
+    const source = await page.request.head(`/sources/${file.name}`);
+    expect(source.ok(), file.name).toBe(true);
+    if (
+      source.headers()['content-length'] &&
+      !source.headers()['content-encoding']
+    )
+      expect(Number(source.headers()['content-length'])).toBe(file.bytes);
+  }
+  report.checks.push(
+    'Versión de aplicación y acceso a fuentes/redes correspondientes',
+  );
   expect(document.headers()['cross-origin-opener-policy']).toBe('same-origin');
   expect(document.headers()['cross-origin-embedder-policy']).toBe(
     'require-corp',
@@ -114,6 +151,9 @@ try {
   await page
     .getByRole('button', { name: 'Analizar posición', exact: true })
     .click();
+  await page
+    .getByLabel('Límite del motor', { exact: true })
+    .selectOption('depth');
   await page.getByLabel('Profundidad objetivo', { exact: true }).fill('8');
   await page
     .getByRole('button', { name: 'Iniciar análisis del motor', exact: true })
@@ -121,9 +161,18 @@ try {
   await expect(page.locator('.engine-best')).toBeVisible({ timeout: 180_000 });
   report.variant = await page.locator('.engine-state h3').innerText();
   expect(report.variant).toContain('Full NNUE · multihilo');
-  expect(workers.some((worker) => worker.endsWith('/stockfish-19.js'))).toBe(
-    true,
-  );
+  expect(
+    workers.some((worker) => {
+      const runtime = new URL(worker);
+      const engine = runtime.searchParams.get('engine');
+      return (
+        runtime.origin === url.origin &&
+        /\/engineRuntime\.worker-[\w-]+\.js$/.test(runtime.pathname) &&
+        engine ===
+          new URL(`/engine/${manifest.directory}/stockfish-19.js`, url).href
+      );
+    }),
+  ).toBe(true);
   expect(workers.some((worker) => worker.includes('lite'))).toBe(false);
   const fen = await page
     .getByLabel('FEN de la posición actual', { exact: true })

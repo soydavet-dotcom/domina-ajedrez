@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { bestArrow } from '../engine/presentation';
+import { memo, useEffect, useRef, useState, type RefObject } from 'react';
 import { Chessground } from '@lichess-org/chessground';
 import type { Piece } from 'chessops/types';
 import type { EditorPosition, EditorTool } from '../editor/position';
@@ -16,6 +17,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 export type GroundApi = ReturnType<typeof Chessground>;
 
 interface ChessBoardProps {
+  bestMove?: string | null;
   orientation: 'white' | 'black';
   coordinates: boolean;
   position: EditorPosition;
@@ -28,7 +30,7 @@ interface ChessBoardProps {
   onMove: (from: SquareName, to: SquareName) => void;
 }
 
-export function ChessBoard(props: ChessBoardProps) {
+export const ChessBoard = memo(function ChessBoard(props: ChessBoardProps) {
   const { orientation, coordinates, position, editable, apiRef, analysis } =
     props;
   const element = useRef<HTMLDivElement>(null);
@@ -48,7 +50,7 @@ export function ChessBoard(props: ChessBoardProps) {
       autoCastle: false,
       disableContextMenu: true,
       animation: { enabled: false },
-      drawable: { enabled: false, visible: false },
+      drawable: { enabled: false, visible: true },
       premovable: { enabled: false },
       movable: {
         free: true,
@@ -143,12 +145,101 @@ export function ChessBoard(props: ChessBoardProps) {
     apiRef.current?.redrawAll();
   }, [apiRef, orientation, coordinates]);
 
+  useEffect(() => {
+    apiRef.current?.setAutoShapes(
+      editable
+        ? []
+        : bestArrow(analysis.nodes[analysis.cursor].chess, props.bestMove),
+    );
+  }, [apiRef, editable, analysis, props.bestMove, orientation]);
+
+  const cursor = useRef<SquareName>('a1');
+  const keyboardFocus = useRef(false);
+  const [announcement, setAnnouncement] = useState('');
+  const announce = (square: SquareName) => {
+    const piece = apiRef.current?.state.pieces.get(square);
+    const roles = {
+      pawn: 'peón',
+      knight: 'caballo',
+      bishop: 'alfil',
+      rook: 'torre',
+      queen: 'dama',
+      king: 'rey',
+    };
+    setAnnouncement(
+      `${square}: ${piece ? `${roles[piece.role]} ${piece.color === 'white' ? 'blanco' : 'negro'}` : 'vacía'}.`,
+    );
+    apiRef.current?.setShapes([{ orig: square, brush: 'blue' }]);
+  };
+  useEffect(() => {
+    if (keyboardFocus.current) announce(cursor.current);
+  }, [position.boardFen]);
   return (
-    <div
-      className="board-host brown cburnett"
-      ref={element}
-      role="group"
-      aria-label={`Tablero de ${editable ? 'edición' : 'análisis'}. ${orientation === 'white' ? 'Blancas' : 'Negras'} abajo.`}
-    />
+    <>
+      <div
+        className="board-host brown cburnett"
+        ref={element}
+        role="group"
+        tabIndex={0}
+        aria-describedby="board-keyboard-help"
+        aria-label={`Tablero de ${editable ? 'edición' : 'análisis'}. ${orientation === 'white' ? 'Blancas' : 'Negras'} abajo.`}
+        onFocus={() => {
+          keyboardFocus.current = true;
+          announce(cursor.current);
+        }}
+        onBlur={() => {
+          keyboardFocus.current = false;
+          apiRef.current?.setShapes([]);
+          apiRef.current?.cancelMove();
+        }}
+        onKeyDown={(event) => {
+          if (event.ctrlKey || event.altKey || event.metaKey) return;
+          const index = parseSquare(cursor.current)!;
+          let file = index % 8,
+            rank = Math.floor(index / 8);
+          const direction = orientation === 'white' ? 1 : -1;
+          if (event.key === 'ArrowRight') file += direction;
+          else if (event.key === 'ArrowLeft') file -= direction;
+          else if (event.key === 'ArrowUp') rank += direction;
+          else if (event.key === 'ArrowDown') rank -= direction;
+          else if (event.key === 'Home') {
+            file = 0;
+            rank = 0;
+          } else if (event.key === 'Escape') {
+            apiRef.current?.cancelMove();
+            setAnnouncement('Selección cancelada.');
+            event.preventDefault();
+            return;
+          } else if (event.key === 'Delete' || event.key === 'Backspace') {
+            event.preventDefault();
+            if (editable) props.onPlace(cursor.current, null);
+            return;
+          } else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (editable && props.tool !== 'move')
+              props.onPlace(
+                cursor.current,
+                typeof props.tool === 'object' ? props.tool : null,
+              );
+            else apiRef.current?.selectSquare(cursor.current);
+            announce(cursor.current);
+            return;
+          } else return;
+          event.preventDefault();
+          cursor.current = makeSquare(
+            Math.max(0, Math.min(7, rank)) * 8 + Math.max(0, Math.min(7, file)),
+          );
+          announce(cursor.current);
+        }}
+      />
+      <p id="board-keyboard-help" className="sr-only">
+        Teclado: flechas para recorrer casillas; Inicio para a1; Enter o espacio
+        para seleccionar y mover. En Editor, Enter coloca la pieza elegida y
+        Suprimir elimina. Escape cancela; Tab sale del tablero.
+      </p>
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
+    </>
   );
-}
+});

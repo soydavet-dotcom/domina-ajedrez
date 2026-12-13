@@ -100,7 +100,11 @@ export function MoveHistory({
               Final
             </button>
           </div>
-          <div className="imported-moves" aria-label="Jugadas del análisis">
+          <div
+            className="imported-moves"
+            role="group"
+            aria-label="Jugadas del análisis"
+          >
             {ordered
               .filter((index) => index > 0)
               .map((index) => (

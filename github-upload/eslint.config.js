@@ -8,6 +8,7 @@ export default [
     ignores: [
       'dist/**',
       'public/engine/**',
+      'public/sources/**',
       'public/engine-manifest.json',
       'src/features/engine/assets.generated.ts',
       'release/**',

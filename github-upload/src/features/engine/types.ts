@@ -41,6 +41,7 @@ export interface EngineOption {
   vars: string[];
 }
 export interface EngineRequest {
+  sessionId?: string;
   position: EnginePosition;
   limit: SearchLimit;
   gameId?: string;
@@ -53,7 +54,13 @@ export interface EngineResult {
   ponder?: string;
   cancelled: boolean;
 }
+export interface DownloadProgress {
+  loaded: number;
+  total: number | null;
+  percent: number | null;
+}
 export interface EngineSnapshot {
+  download: DownloadProgress | null;
   phase: EnginePhase;
   variant: EngineVariant | null;
   name: string | null;
@@ -61,11 +68,13 @@ export interface EngineSnapshot {
   error: string | null;
   searchId: number | null;
   requestKey: string | null;
+  sessionId: string | null;
   fen: string | null;
   lines: EngineInfo[];
   best: EngineResult | null;
   options: EngineOption[];
   threads: number;
+  appliedOptions: Record<string, string>;
 }
 
 export const VARIANTS = {
@@ -82,3 +91,23 @@ export const VARIANTS = {
     file: 'stockfish-19-lite-single',
   },
 } as const;
+
+export function createIdleSnapshot(): EngineSnapshot {
+  return {
+    phase: 'idle',
+    download: null,
+    variant: null,
+    name: null,
+    notices: [],
+    error: null,
+    searchId: null,
+    requestKey: null,
+    sessionId: null,
+    fen: null,
+    lines: [],
+    best: null,
+    options: [],
+    threads: 1,
+    appliedOptions: {},
+  };
+}

@@ -8,7 +8,13 @@ import { chessgroundDests } from 'chessops/compat';
 import { parseFen } from 'chessops/fen';
 import { makeSan, makeSanAndPlay, parseSan } from 'chessops/san';
 import type { NormalMove, SquareName } from 'chessops/types';
-import { kingCastlesTo, makeSquare, makeUci, parseSquare } from 'chessops/util';
+import {
+  kingCastlesTo,
+  makeSquare,
+  makeUci,
+  parseSquare,
+  parseUci,
+} from 'chessops/util';
 import { chessFen } from '../../services/chessPosition';
 import type { ImportEntry } from '../import-export/types';
 import { readFen } from '../import-export/fen';
@@ -35,6 +41,7 @@ export interface AnalysisState {
   nodes: AnalysisNode[];
   cursor: number;
   title: string;
+  pgnSource?: string;
   origin: 'position' | 'pgn';
   pendingPromotion: {
     from: SquareName;
@@ -54,6 +61,13 @@ export interface AnalysisStatus {
 
 export type AnalysisAction =
   | { type: 'load'; state: AnalysisState }
+  | {
+      type: 'explore';
+      moves: string[];
+      fen: string;
+      cursor?: number;
+      root?: Chess;
+    }
   | { type: 'attempt'; from: SquareName; to: SquareName }
   | { type: 'promote'; role: PromotionRole }
   | { type: 'cancel-promotion' }
@@ -125,6 +139,7 @@ export function analysisFromImport(
     throw new Error('Partida importada inválida.');
   const state = createAnalysis(entry.nodes[0].fen);
   state.origin = 'pgn';
+  state.pgnSource = entry.pgn;
   state.title = entry.label;
   state.nodes[0].label = 'Inicio de la partida';
   for (let index = 1; index < entry.nodes.length; index++) {
@@ -289,6 +304,29 @@ export function analysisReducer(
   action: AnalysisAction,
 ): AnalysisState {
   if (action.type === 'load') return action.state;
+  if (action.type === 'explore') {
+    if (
+      (action.cursor !== undefined && action.cursor !== state.cursor) ||
+      (action.root !== undefined && action.root !== state.nodes[0].chess) ||
+      state.nodes[state.cursor].fen !== action.fen ||
+      state.pendingPromotion
+    )
+      return state;
+    let next = state;
+    for (const uci of action.moves) {
+      const move = parseUci(uci);
+      if (
+        !move ||
+        !('from' in move) ||
+        !next.nodes[next.cursor].chess.isLegal(move) ||
+        analysisStatus(next).terminal
+      )
+        return state;
+      next = commitMove(next, move);
+    }
+    return next;
+  }
+
   if (action.type === 'navigate')
     return state.nodes[action.cursor]
       ? { ...state, cursor: action.cursor, pendingPromotion: null, error: null }

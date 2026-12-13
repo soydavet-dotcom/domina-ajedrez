@@ -1,8 +1,88 @@
 # Progreso de DÓMINA | AJEDREZ
 
+## Etapa 14 - Preparación de versión 1.0.0
+
+Fecha: 2026-12-13, America/Bogota. Versión fijada en package.json/lockfile y visible en interfaz. Publicación/tag pendientes de acceso; no se presenta como release remoto completado.
+
+- Revisados AGENTS.md, progreso y QA_REPORT.md. Se conservaron funcionalidades reales verificadas; no se encontraron simulaciones de producto. Eliminados p.txt vacío y marcadores redundantes de carpetas implementadas. Las pruebas se conservan como fuente, pero el grafo de compilación impide importarlas, junto a Playwright/Vitest/axe, en el bundle de producción.
+- README reescrito para uso, instalación limpia, desarrollo, pruebas, publicación Hobby, actualización de motor, recursos gráficos y límites. LICENSE GPLv3 íntegra conservada; COPYRIGHT.md, THIRD_PARTY_LICENSES.md y SOURCE_CODE.md completan avisos, fuentes y reconstrucción.
+- sources.lock.json fija Stockfish.js 19.0.2 al commit 6ab3d63f7fe06d609b113f1caff2eac039542843, redes Full/Lite y hashes. El preparador de distribución publica fuentes C++/glue/build.js, redes, paquetes fuente exactos de ejecución y código de la aplicación junto al build. No se suben generados/node_modules a Git. Script de reconstrucción Emscripten 6.0.9 aportado; no ejecutado por ausencia del toolchain Windows.
+- npm ci aprobado sobre exportación limpia (148 paquetes; auditoría npm sin vulnerabilidades conocidas). En el directorio habitual, un módulo nativo en uso impidió inicialmente la limpieza; se restauró instalación con npm install y se documenta el bloqueo del entorno. No se cambiaron permisos ni se detuvieron procesos desconocidos.
+- 123 pruebas Vitest aprobadas; ESLint aprobado; 50 E2E Chrome aprobadas (sin omitidas/reintentos), incluyendo motor Full multihilo, mates y signos. Cuatro pruebas de accesibilidad/teclado repetidas tras ajuste final del foco del nuevo enlace de fuentes: aprobadas. Capturas escritorio/tablet/móvil siguen siendo emulación, no dispositivos físicos.
+- GitHub Actions amplía checks a suite E2E completa, build, auditoría de distribución y Full real en preview; ejecución remota pendiente. version.json y verificador exigen la versión concreta y acceso a sus fuentes antes de aceptar una publicación.
+- Build TypeScript/Vite y release:verify aprobados; diez archivos de fuentes/redes y seis JS/WASM con hashes correctos. Escaneo de 115 archivos de texto sin coincidencias con patrones de credenciales conocidos. Verificador de dist aprobado: application=1.0.0, fuentes accesibles, Full multihilo real y jugada legal, aislamiento, móvil, consola y liberación. No se afirma ausencia absoluta de secretos ni compilación C++ verificada.
+- URL existente devuelve HTTP 200 y COOP/COEP, pero version.json 404: no contiene este build 1.0.0. Git init bloqueado en .git; sin commit/tag. La revisión automática rechazó elevar Chrome porque mostraba YouTube, por posible acceso a contenido ajeno; no se eludió el rechazo. RELEASE_REPORT.md contiene resultados y pasos de cierre.
+- Verificación pública adicional en navegador aislado: versión anterior de domina-ajedrez.vercel.app carga Full multihilo con cuatro hilos, termina a profundidad 8 con tres PV y e4 legal desde la inicial; liberación visible. No certifica publicación de 1.0.0. Formato y verificador final local aprobados.
+
+## Etapa 13 - Auditoría QA integral
+
+Fecha: 2026-12-13, America/Bogota. Estado: cambios y verificaciones locales; no publicados.
+
+- Aprobadas 123 pruebas Vitest (10 archivos) y 50 pruebas end-to-end Chrome, sin omitidas ni reintentos. Cobertura de editor, importación, reglas, navegación/variantes, biblioteca, sesiones, protocolo UCI y resultados reales. Build TypeScript/Vite aprobado.
+- Nuevas pruebas reales Full multihilo: mates en uno con ambos colores, mate en dos comprobado contra todas las respuestas legales, captura de dama y ventaja material con ambos turnos. No se fuerza una jugada concreta entre alternativas equivalentes. Matriz de signos/cotas y regresiones de barra y recomendaciones obsoletas incluso con FEN idéntica y raíz nueva.
+- Corregidos símbolos de cotas UCI, retorno de foco en Biblioteca y roles ARIA. Añadida operación del tablero por teclado usando Chessground/Chessops. Quince análisis axe en cinco estados y tres tamaños sin violaciones de las reglas ejecutadas; no equivalen a certificación WCAG. Capturas tablet/móvil revisadas.
+- Cerrado el defecto de recursos detectado en la auditoría de rendimiento previa: reconstruir y esperar la liberación del grupo Emscripten al cambiar Threads evita conservar trabajadores antiguos. Dos pruebas Chrome de rendimiento aprobadas; CDP confirma cero trabajadores después de liberar. Full sigue siendo predeterminado, sin límite de fuerza.
+- Los siete fallos de la primera suite completa eran selectores globales de status ambiguos después de añadir anuncios accesibles. Se acotaron a la región del estado ajedrecístico y se repitió la suite completa: 50/50.
+- QA_REPORT.md recoge casos, FEN de control, tamaños, memoria medida, comandos y límites reales. axe-core solo es dependencia de desarrollo; avisos MPL-2.0 añadidos. Edge/Firefox no pudieron automatizarse en este entorno; Safari real y Android/iOS físicos pendientes. Las emulaciones no se presentan como dispositivos reales.
+- ESLint y formato finales aprobados. Verificación local de dist aprobada con Full multihilo real, aislamiento, recursos/MIME/caché, jugada legal, móvil, consola y liberación. El verificador se adaptó al Worker controlador de Vite.
+- Cierre Git impedido por la restricción de escritura de metadatos .git; no se declara commit ni se evade el permiso. Las verificaciones finales se registran en QA_REPORT.md.
+
+## Etapa 12 - Auditoría de rendimiento
+
+- Carga diferida del servicio y del motor; progreso oficial mediante MessageChannel, sin predescarga redundante de WASM. Recursos versionados con caché HTTP, MIME y aislamiento; variantes alternativas bajo demanda, sin descarga simultánea innecesaria.
+- Notificaciones React agrupadas a 100 ms con resultados finales inmediatos, tablero memoizado y cancelación por sesión. Segundo plano pausa, cancela cargas y libera tras 60 segundos; reanuda solo cuando corresponde. Worker principal controla y termina también sus subtrabajadores.
+- Chrome real comprobó descarga cancelable con editor utilizable, reutilización entre posiciones, variación segura de hilos/Hash y liberación. Las mediciones y límites están en QA_REPORT.md. WebKit/Pixel/iPhone se probaron anteriormente mediante emulación; la auditoría final completa se ejecutó en Chrome Windows.
+
+## Etapa 11 - Biblioteca local, copias y sesión
+
+- Biblioteca LocalStorage versionada, sin backend ni cuentas. Cada entrada conserva UUID, nombre, FEN validada, PGN cuando hay partida, árbol UCI completo/cursor/variantes y reclamaciones, creación/modificación ISO, notas y última evaluación disponible desde blancas con tipo/cota, motor/versión, profundidad y fecha. Las evaluaciones restauradas se etiquetan como guardadas; no se presentan como motor activo.
+- Guardar nueva/actualizar, recuperar, renombrar y editar notas, duplicar con nuevo ID, eliminar con confirmación, búsqueda por nombre y orden por creación/modificación en ambos sentidos. Exportaciones reales FEN/PGN/JSON mediante Blob local; PGN regenerado con Chessops, SetUp/FEN y ramas, con Result=* para análisis exploratorio. Texto original PGN preservado en JSON cuando existe; comentarios/NAG no se exportan en el PGN regenerado.
+- Copia JSON validada íntegramente antes de escribir: versión, IDs/fechas/cotas, FEN, raíz/cursor, todas las jugadas y coherencia PGN/evaluación. Importación por combinación sin sobrescribir IDs existentes o reemplazo explícito. Recuperación desde copia válida incluso sobre biblioteca corrupta; exportación de datos originales sin interpretar disponible. Cuota/bloqueo no se declaran como guardados ni modifican la lista de forma optimista. Límites preventivos documentados en LIBRARY.md.
+- Compartir posición genera fragmento #fen= con URLSearchParams, sin notas/historial y sin enviar FEN al servidor. Apertura inicial y hashchange reconstruyen solo la posición validada. FEN compartida explícita tiene prioridad sobre la sesión. Enlace inválido no reemplaza el tablero actual.
+- Sesión independiente auto guardada cada 700 ms y al ocultar/salir; restaura editor incluso incompleto, modo, orientación/coordenadas, árbol/cursor, metadatos y evaluación de esa FEN. No reinicia motor/reproducción ni inventa historial de una FEN. Una sesión corrupta se informa y no se sobrescribe automáticamente; guardado explícito permite recuperarla. Advertencia visible sobre pérdida de datos al borrar navegación; bibliotecas distintas por navegador/origen/dispositivo.
+- Verificación aprobada: 120 pruebas unitarias en 10 archivos; suite completa de 42 pruebas Playwright Chrome, incluidas evaluaciones Full reales, CRUD, downloads, búsqueda/orden, JSON parcial/incorrecto, seguridad del FEN compartido, recuperación de historial/notas y borrador, cuota y corrupción. Tras ajustar estilos de cabecera se repitieron las 8 pruebas de biblioteca/layout y build. TypeScript/Vite, ESLint y formato aprobados. Captura móvil de biblioteca inspeccionada.
+- Incidencias corregidas: hashchange sin recarga inicialmente no aplicaba enlaces nuevos; ahora usa la misma validación y conserva estado ante error. Al restaurar sesión, la prueba de configuración se adaptó al modo Análisis recuperado. Una prueba PGN comparaba espaciado literal: ahora verifica sintaxis normalizada y parseo real. La ejecución inicial con diez procesos agotó tiempos de cierre de dos contextos (sin fallo de sus aserciones); se limita Playwright a dos procesos para no abrir varios pools Full de gran memoria a la vez. Suite posterior completa aprobada. Advertencias npm http-proxy proceden del entorno; no impiden los checks.
+- Documentación: LIBRARY.md y README.md, fuentes oficiales Chessops/Web Storage registradas. Sin dependencias nuevas ni cambios de licencia. Cambios locales, no publicados; intento de commit local bloqueado por permisos de .git.
+
+## Etapa 10 - Análisis automático por sesiones
+
+- Casilla persistida Análisis automático, inicio diferido, pausa con Detener y modo manual al desactivarla. Cada posición/historial/configuración/reinicio obtiene sesión propia; frescura exige sesión, FEN y partida/historial. Las recomendaciones obsoletas se retiran inmediatamente, incluso al volver a una posición ya vista.
+- Debounce cancelable de 200 ms; la búsqueda anterior se invalida y se detiene sin esperar el debounce. Se respeta stop → bestmove → isready/readyok antes de position y go nuevos. Contador UCI existente reforzado con sessionId de UI; errores de solicitudes reemplazadas no se publican desde el catch del servicio.
+- Jugar mejor movimiento ejecuta únicamente una recomendación legal vigente. Guardas del reducer por raíz/cursor/FEN impiden acciones provenientes de otro contexto aunque coincida la FEN.
+- Hook modular de reproducción: copia una PV legal y avanza cada 900 ms, comprobando cada paso. Navegación, importación, movimiento manual, cambio de modo y botones de parada cancelan la secuencia; terminales también. No se mezcla con recomendaciones nuevas de posiciones intermedias.
+- Aprobado: 114 pruebas unitarias, 38 pruebas Playwright Chrome, build TypeScript/Vite, ESLint y formato. Pruebas reales Full con cuatro hilos verifican orden UCI, navegación rápida que solo emite la posición final, actualización de sesión/FEN, legalidad de mejor jugada, modo manual, reproducción SAN y cancelación. requestAnimationFrame y el giro del tablero responden durante go infinite multihilo. No equivale a medir rendimiento/temperatura de todo dispositivo físico.
+- Incidencias durante verificación corregidas: la prueba PGN intentaba pulsar Inicio cuando ya estaba seleccionado; se eliminó esa acción. Una ejecución se interrumpió al coincidir con regeneración de WASM durante build (EBUSY/HMR); las pruebas finales se ejecutaron sin regeneración concurrente y pasaron. No se presentan ejecuciones interrumpidas como aprobadas.
+- ANALYSIS.md actualizado con uso, sesiones y fuentes oficiales React/UCI; no hay dependencias ni cambios de licencias. Etapa local, no publicada. Commit local impedido por permisos de .git, sin eludir la restricción.
+
+## Etapa 9 - Configuración avanzada de Stockfish
+
+- Panel modular AdvancedSettings con perfiles RÁPIDO (1000 ms/1 PV), NORMAL inicial (5000 ms/1 PV), PROFUNDO (30000 ms/1 PV) y MÁXIMA POTENCIA (infinito/1 PV). Profundidad/tiempo personalizados, MultiPV, hilos y Hash editables. Máxima potencia conserva los recursos elegidos; no fuerza toda la memoria/CPU disponible.
+- Inicialización moderada según hardwareConcurrency y presupuesto Hash preventivo según deviceMemory/móvil. Advertencias móviles de batería, temperatura, memoria y rendimiento. La memoria libre/temperatura no se pueden garantizar ni medir desde esta implementación.
+- Opciones UCI anunciadas consultadas después de uciok; controles ajustados a sus rangos y presupuesto. Servicio normaliza valores fuera de rango con aviso, envía Threads antes de Hash, fuerza Skill Level al máximo anunciado y UCI_LimitStrength=false si existen; no envía UCI_Elo. Opciones aplicadas visibles después de readyok.
+- Selección explícita Full/Lite: Full predeterminado y multihilo preferido; Lite usa un hilo y anuncia red reducida. Cambiar familia libera el motor y requiere iniciar de nuevo. Los avisos distinguen elección explícita y alternativa por fallo.
+- Preferencias validadas en LocalStorage, conservadas entre recargas sin arranque automático. Datos inválidos/budgets de otro dispositivo se normalizan; almacenamiento bloqueado muestra aviso y mantiene uso en memoria. Sin dependencias nuevas.
+- Verificaciones aprobadas: 112 pruebas Vitest (9 archivos), 36 Playwright en Chrome, TypeScript/Vite build, ESLint y formato. Nuevas pruebas capturan comandos del Worker real Full y Lite para hilos/Hash/MultiPV, profundidad, los cuatro perfiles y fuerza sin límite de Elo, además de persistencia y móvil. Los perfiles de 5/30 s se detienen anticipadamente tras comprobar su comando UCI; no se declara medición de duración completa de 30 s. Los dos tests nuevos se repitieron tras corregir el aviso de Lite y los estilos.
+- ENGINE.md documenta decisiones, presupuestos, fuentes oficiales y cómo probar. Capturas test-results/engine-settings-desktop.png y engine-settings-mobile.png inspeccionadas; emulación móvil Chrome, no prueba física de temperatura o autonomía.
+- Cambios locales, no publicados. Commit local bloqueado por permiso de escritura de .git; no se elude ni se declara creado.
+
+## Etapa 8 - Panel de análisis progresivo
+
+- Implementado: estadísticas UCI en vivo, mejor jugada provisional y final, evaluación siempre desde blancas (incluidas cotas invertidas), mates separados de centipeones, selector MultiPV 1/2/3/5, SAN interactiva por jugada y profundidad individual.
+- Barra vertical real junto al tablero, orientable, y flecha oficial de Chessground para la mejor jugada legal. Los enroques indican la casilla final del rey. Editor/sin resultados no muestran evaluación inventada.
+- Explorar una PV valida el prefijo completo y crea/reutiliza ramas en el árbol Chessops sin perder el historial. Las búsquedas conservan aislamiento por FEN, partida e historial en el servicio existente; los terminales y promociones no reutilizan evaluaciones o flechas antiguas.
+- Validado: 107 pruebas Vitest (8 archivos), 34 pruebas Playwright en Chrome (incluido Full NNUE real), build TypeScript/Vite y ESLint. Las nuevas pruebas verifican progresión mientras analiza, cinco líneas, selector exacto, exploración, desaparición de resultados obsoletos, flecha, escritorio/móvil y terminales sin mejor jugada. Capturas inspeccionadas visualmente: test-results/analysis-panel-desktop.png y analysis-panel-mobile.png.
+- Fuentes/versiones y uso documentados en ANALYSIS.md. Sin dependencias nuevas ni cambios de licencia. Cambios locales; esta etapa no se ha publicado en Vercel.
+- Commit local bloqueado: git status indica que no existe repositorio local y git init devuelve Permission denied en .git; no se evade la restricción. No se declara creado un commit local.
+
 ## Etapa 7 - Publicación Vercel Hobby verificada
 
 Fecha local: 2026-12-12 (America/Bogota). Aplicación publicada y comprobada en https://domina-ajedrez.vercel.app/ . Verificación de navegador real; Playwright remoto bloqueado por DNS del ejecutor, según detalle siguiente.
+
+### Cierre final del despliegue
+
+- Commit remoto final confirmado: e435a5bb8f13c67c79f8b7dc7cb35f2f76f56772 (documentación, formato y favicon vacío).
+- Despliegue automático 4X2yPq1GTmTz8zHDryFR6Zt59gus: Ready, Production, Current, 17 segundos. Alias público https://domina-ajedrez.vercel.app/ abierto nuevamente y editor visible después de publicar.
+- Los archivos de formato .gitattributes, .prettierignore y .prettierrc.json quedaron sincronizados. El commit local sigue bloqueado por permisos de .git; no se declara realizado.
 
 ### Completado
 
@@ -45,6 +125,12 @@ Fecha local: 2026-12-12 (America/Bogota). Aplicación publicada y comprobada en 
 
 Fecha: 2026-12-12. Implementación terminada; verificaciones finales registradas a continuación. Commit local bloqueado por permisos de .git.
 
+### Cierre final del despliegue
+
+- Commit remoto final confirmado: e435a5bb8f13c67c79f8b7dc7cb35f2f76f56772 (documentación, formato y favicon vacío).
+- Despliegue automático 4X2yPq1GTmTz8zHDryFR6Zt59gus: Ready, Production, Current, 17 segundos. Alias público https://domina-ajedrez.vercel.app/ abierto nuevamente y editor visible después de publicar.
+- Los archivos de formato .gitattributes, .prettierignore y .prettierrc.json quedaron sincronizados. El commit local sigue bloqueado por permisos de .git; no se declara realizado.
+
 ### Completado
 
 - Servicio StockfishEngine independiente de React y Worker clásico oficial de nmrugg/stockfish.js, paquete fijado a 19.0.2. No se ha desarrollado un motor propio ni se simulan evaluaciones.
@@ -82,6 +168,12 @@ Ejecutar npm.cmd run dev y abrir http://127.0.0.1:5173. Entrar en Análisis y pu
 ## Etapa 5 — Tablero de Análisis con reglas e historial
 
 Fecha: 2026-12-12. Estado: implementación y verificaciones completas; registro Git bloqueado por permisos de .git.
+
+### Cierre final del despliegue
+
+- Commit remoto final confirmado: e435a5bb8f13c67c79f8b7dc7cb35f2f76f56772 (documentación, formato y favicon vacío).
+- Despliegue automático 4X2yPq1GTmTz8zHDryFR6Zt59gus: Ready, Production, Current, 17 segundos. Alias público https://domina-ajedrez.vercel.app/ abierto nuevamente y editor visible después de publicar.
+- Los archivos de formato .gitattributes, .prettierignore y .prettierrc.json quedaron sincronizados. El commit local sigue bloqueado por permisos de .git; no se declara realizado.
 
 ### Completado
 
@@ -126,6 +218,12 @@ Recargar la aplicación, pulsar Análisis y seleccionar e2 para ver e3/e4. Jugar
 ## Etapa 4 — Importación local de posiciones y partidas
 
 Fecha: 2026-12-12. Estado: implementación y verificaciones completas; commit local bloqueado por permisos de .git. Esta sección es el estado actual; los bloqueos DNS de las etapas inferiores son históricos.
+
+### Cierre final del despliegue
+
+- Commit remoto final confirmado: e435a5bb8f13c67c79f8b7dc7cb35f2f76f56772 (documentación, formato y favicon vacío).
+- Despliegue automático 4X2yPq1GTmTz8zHDryFR6Zt59gus: Ready, Production, Current, 17 segundos. Alias público https://domina-ajedrez.vercel.app/ abierto nuevamente y editor visible después de publicar.
+- Los archivos de formato .gitattributes, .prettierignore y .prettierrc.json quedaron sincronizados. El commit local sigue bloqueado por permisos de .git; no se declara realizado.
 
 ### Completado
 
@@ -263,6 +361,12 @@ La sección siguiente conserva el registro histórico de la etapa 0. Sus pendien
 ## Etapa 0 — Instrucciones y arquitectura
 
 Fecha: 2026-12-12. Alcance: documentación, sin implementar la aplicación.
+
+### Cierre final del despliegue
+
+- Commit remoto final confirmado: e435a5bb8f13c67c79f8b7dc7cb35f2f76f56772 (documentación, formato y favicon vacío).
+- Despliegue automático 4X2yPq1GTmTz8zHDryFR6Zt59gus: Ready, Production, Current, 17 segundos. Alias público https://domina-ajedrez.vercel.app/ abierto nuevamente y editor visible después de publicar.
+- Los archivos de formato .gitattributes, .prettierignore y .prettierrc.json quedaron sincronizados. El commit local sigue bloqueado por permisos de .git; no se declara realizado.
 
 ### Completado
 

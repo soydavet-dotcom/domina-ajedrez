@@ -150,7 +150,11 @@ test('captura al paso y señala el jaque sobre el tablero', async ({ page }) => 
   await expect(page.locator('cg-board piece.black.pawn')).toHaveCount(0);
   await expectPiece(page, 'white.pawn', 'd6');
   await openPosition(page, 'k3r3/8/8/8/8/8/8/4K3 w - - 0 1');
-  await expect(page.getByRole('status')).toHaveText('Jaque.');
+  await expect(
+    page
+      .getByRole('region', { name: 'Estado de la posición', exact: true })
+      .getByRole('status'),
+  ).toHaveText('Jaque.');
   await expect(page.locator('cg-board square.check:visible')).toHaveCount(1);
   await move(page, 'e1', 'd1');
   await expect(page.locator('cg-board square.check:visible')).toHaveCount(0);
@@ -192,7 +196,11 @@ for (const ending of [
   test(`detecta terminal: ${ending.fen}`, async ({ page }) => {
     await page.goto('/');
     await openPosition(page, ending.fen);
-    await expect(page.getByRole('status')).toContainText(ending.message);
+    await expect(
+      page
+        .getByRole('region', { name: 'Estado de la posición', exact: true })
+        .getByRole('status'),
+    ).toContainText(ending.message);
     await clickSquare(page, ending.fen.startsWith('7k') ? 'h8' : 'e1');
     await expect(page.locator('cg-board square.move-dest:visible')).toHaveCount(
       0,
@@ -229,7 +237,11 @@ test('usa las repeticiones del PGN y no las infiere de una FEN aislada', async (
   await page
     .getByRole('button', { name: 'Reclamar tablas', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText('triple repetición');
+  await expect(
+    page
+      .getByRole('region', { name: 'Estado de la posición', exact: true })
+      .getByRole('status'),
+  ).toContainText('triple repetición');
   await openPosition(page, repeated);
   await expect(
     page.getByText('Repeticiones observadas en esta rama: 1.', { exact: true }),
@@ -247,9 +259,11 @@ test('reclama tablas actuales y con jugada anunciada sin mover las piezas', asyn
   await page
     .getByRole('button', { name: 'Reclamar tablas', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText(
-    'Tablas reclamadas por la regla de 50 jugadas',
-  );
+  await expect(
+    page
+      .getByRole('region', { name: 'Estado de la posición', exact: true })
+      .getByRole('status'),
+  ).toContainText('Tablas reclamadas por la regla de 50 jugadas');
   const start = '4k3/8/8/8/8/8/P7/R3K3 w - - 99 51';
   await openPosition(page, start);
   await page
@@ -261,7 +275,11 @@ test('reclama tablas actuales y con jugada anunciada sin mover las piezas', asyn
   await page
     .getByRole('button', { name: 'Reclamar con esta jugada', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText('jugada anunciada: Kf1');
+  await expect(
+    page
+      .getByRole('region', { name: 'Estado de la posición', exact: true })
+      .getByRole('status'),
+  ).toContainText('jugada anunciada: Kf1');
   await expect(
     page.getByLabel('FEN de la posición actual', { exact: true }),
   ).toHaveValue(start);
@@ -274,9 +292,11 @@ test.describe('análisis táctil', () => {
     await openPosition(page, '7k/P7/8/8/8/8/8/4K3 w - - 0 1');
     await move(page, 'a7', 'a8', true);
     await page.getByRole('button', { name: 'Caballo', exact: true }).tap();
-    await expect(page.getByRole('status')).toContainText(
-      'material insuficiente',
-    );
+    await expect(
+      page
+        .getByRole('region', { name: 'Estado de la posición', exact: true })
+        .getByRole('status'),
+    ).toContainText('material insuficiente');
     await expectPiece(page, 'white.knight', 'a8');
     expect(
       await page.evaluate(

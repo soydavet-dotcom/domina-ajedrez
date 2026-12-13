@@ -1,5 +1,7 @@
 # Licencias y código fuente correspondiente
 
+Estado 1.0.0 (2026-12-13): el inventario de distribución vigente es [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). [SOURCE_CODE.md](SOURCE_CODE.md), sources.lock.json y scripts/prepare-distribution.mjs completan la entrega de fuentes/redes junto al build. Los pendientes descritos abajo pertenecen al registro histórico de integración; la recompilación C++ sigue sin ejecutarse en este entorno.
+
 El código original de DÓMINA | AJEDREZ se ofrece bajo GPL-3.0-or-later. LICENSE contiene el texto completo de GPLv3. Los componentes de terceros mantienen sus autores y licencias originales. La distribución combinada debe respetar GPL; no eliminar avisos ni presentar recursos de Lichess como propios.
 
 ## Dependencias directas instaladas
@@ -53,3 +55,7 @@ Fuentes revisadas el 2026-12-12:
 - https://github.com/lichess-org/lila/blob/master/COPYING.md (excepción Cburnett)
 - https://lichess.org/analysis
 - https://lichess.org/editor
+
+### Herramientas de QA (solo desarrollo)
+
+- @axe-core/playwright 4.14.1 y axe-core 4.14.1: MPL-2.0, verificados en los package.json y LICENSE instalados. Herramientas de accesibilidad usadas exclusivamente por Playwright; no se incluyen en el bundle público. Fuente: https://github.com/dequelabs/axe-core-npm y https://github.com/dequelabs/axe-core . Si se redistribuyen estas herramientas, conservar sus avisos y licencia MPL; las modificaciones a sus archivos cubiertos exigirían ofrecer el código correspondiente. No se modificaron los paquetes. package-lock.json fija las versiones de QA.

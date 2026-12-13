@@ -76,6 +76,7 @@ export function readPgn(text: string, source: string): ImportEntry[] {
   return chunks.map((chunk, index) => {
     const entry: ImportEntry = {
       source,
+      pgn: chunk.text,
       label: `Partida ${index + 1}`,
       format: 'PGN',
       nodes: [],

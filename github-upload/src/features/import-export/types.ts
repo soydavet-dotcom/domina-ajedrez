@@ -16,6 +16,7 @@ export interface ImportedNode {
 }
 
 export interface ImportEntry {
+  pgn?: string;
   source: string;
   label: string;
   format: ImportFormat;

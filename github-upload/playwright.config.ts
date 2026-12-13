@@ -5,6 +5,8 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: './src/tests/e2e',
+  // Full NNUE workers are memory intensive; avoid many parallel engine pools.
+  workers: 2,
   globalSetup: './scripts/serve-tests.mjs',
   use: {
     baseURL,

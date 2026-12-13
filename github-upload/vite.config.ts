@@ -19,6 +19,28 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      name: 'production-module-audit',
+      apply: 'build',
+      generateBundle() {
+        const modules = [...this.getModuleIds()];
+        const forbidden = modules.filter((id) =>
+          /[\\/]src[\\/]tests[\\/]|[\\/]node_modules[\\/](?:@playwright|playwright|vitest|@vitest|@axe-core|axe-core)[\\/]/.test(
+            id,
+          ),
+        );
+        if (forbidden.length)
+          this.error('El bundle incluye herramientas o módulos de prueba.');
+        this.emitFile({
+          type: 'asset',
+          fileName: 'build-audit.json',
+          source: JSON.stringify({
+            testModulesIncluded: false,
+            moduleCount: modules.length,
+          }),
+        });
+      },
+    },
+    {
       name: 'deployment-headers-rehearsal',
       configureServer(server) {
         server.middlewares.use(applyHeaders);

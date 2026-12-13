@@ -191,6 +191,9 @@ test.describe('Stockfish real en Web Worker', () => {
       .getByRole('button', { name: 'Analizar posición', exact: true })
       .click();
     expect(workers).toHaveLength(0);
+    await page
+      .getByLabel('Límite del motor', { exact: true })
+      .selectOption('depth');
     await page.getByLabel('Profundidad objetivo', { exact: true }).fill('7');
     await page
       .getByRole('button', { name: 'Iniciar análisis del motor', exact: true })
@@ -207,7 +210,7 @@ test.describe('Stockfish real en Web Worker', () => {
       'nodos',
     );
     const mainWorkers = workers.filter((url) =>
-      url.endsWith('/stockfish-19.js'),
+      url.includes('engineRuntime.worker'),
     ).length;
     const box = await page.locator('cg-board').boundingBox();
     for (const rank of [2, 4])
@@ -223,7 +226,7 @@ test.describe('Stockfish real en Web Worker', () => {
     );
     await expect(page.locator('.engine-best')).toContainText('1...');
     expect(
-      workers.filter((url) => url.endsWith('/stockfish-19.js')).length,
+      workers.filter((url) => url.includes('engineRuntime.worker')).length,
     ).toBe(mainWorkers);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.engine-best')).toBeVisible();

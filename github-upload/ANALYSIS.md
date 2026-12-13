@@ -68,3 +68,27 @@ Las pruebas cubren movimientos de las seis clases de piezas, clavadas, capturas,
 - Reglas FIDE, artículos 5 y 9: https://handbook.fide.com/chapter/E012023
 
 Revisión: 2026-12-12. Las reglas de ajedrez se delegan a Chessops; no se ha desarrollado un motor propio.
+
+## Panel de análisis en vivo
+
+El panel muestra la mejor jugada provisional desde la primera PV legal, evaluación desde blancas, profundidad, selectiva, posiciones por segundo, nodos y tiempo UCI. MultiPV permite 1, 2, 3 o 5 líneas; cada jugada SAN es un botón que incorpora su prefijo al árbol actual, conservando las ramas e historial. Se valida el prefijo completo antes de aplicarlo; una referencia FEN obsoleta no modifica el tablero.
+
+La barra muestra la proporción visual blanca con una curva acotada (no representa una probabilidad de victoria). La etiqueta conserva los centipeones exactos recibidos, divididos entre 100. Al analizar negras se invierten signo y cotas: lowerbound pasa a upperbound y viceversa. M+N / M-N distinguen mates favorables a blancas/negras; no se convierten en peones. Terminales se resuelven con Chessops y el historial de análisis, sin pedir una mejor jugada al motor. Barra y flecha se ocultan/reinician al cambiar de posición o pasar al editor; la barra sigue la orientación del tablero.
+
+Fuentes revisadas para esta etapa: API instalada Chessground 10.5.0 (src/api.ts y src/draw.ts: setAutoShapes/DrawShape), Chessops 0.15.2 (src/san.ts: makeSanAndPlay y legalidad), README oficial instalado Stockfish.js 19.0.2 (UCI mediante Worker), y terminología oficial https://official-stockfish.github.io/docs/stockfish-wiki/Terminology.html . La referencia gráfica usa las flechas SVG de Chessground, sin dibujar un tablero propio.
+
+Para probar: npm.cmd run dev, entrar en Análisis, seleccionar Infinito y 5 líneas, iniciar motor, detenerlo y pulsar cualquier jugada de una PV. El historial permite volver al inicio y explorar otra rama. Capturas verificadas en test-results/analysis-panel-desktop.png y test-results/analysis-panel-mobile.png.
+
+## Análisis automático y reproducción
+
+La casilla Análisis automático se guarda con las preferencias. La carga sigue siendo diferida: pulsa Iniciar para armarlo; los movimientos válidos y la navegación reinician el análisis. Desmarcarlo detiene el motor y pasa a modo manual: cada posición requiere Iniciar. Detener pausa el seguimiento aunque la preferencia siga marcada, hasta volver a iniciar. La recarga tampoco arranca el motor automáticamente.
+
+Cada contexto (partida/raíz, cursor, historial completo, modo, estado terminal y opciones efectivas) recibe un identificador UUID. Cada reinicio manual recibe otra sesión. La UI exige coincidencia de sesión, FEN y clave de historial antes de mostrar o ejecutar resultados; volver rápidamente a la misma FEN no recupera una búsqueda anterior. El servicio conserva además su contador de solicitudes UCI y omite errores de solicitudes reemplazadas.
+
+En cuanto cambia el contexto se invalida y detiene la búsqueda anterior. Un temporizador cancelable de 200 ms espera a que termine la navegación; antes de iniciar, también espera stop/bestmove/isready/readyok. No se usa readyok como sustituto de bestmove: UCI puede responder readyok mientras todavía calcula. Si la inicialización o cancelación falla, se muestra el error vigente, sin fabricar resultados.
+
+Jugar mejor movimiento valida la recomendación de la sesión actual y la aplica mediante Chessops, con guardas de FEN, cursor y raíz. Esto también admite promoción y enroque a través de los movimientos UCI existentes. Reproducir variante principal guarda una copia de la PV legal y avanza una jugada cada 900 ms, sin sustituirla por nuevas recomendaciones mientras se reproduce. Cada paso comprueba raíz, cursor, FEN y legalidad. Navegar, importar, cambiar de modo, mover manualmente, detener el motor o pulsar Detener reproducción cancela la secuencia. Una posición terminal también la detiene.
+
+La prueba automática usa Full NNUE real con cuatro hilos: verifica comandos y respuestas UCI en orden, debounce de navegación, sesión/FEN vigente, jugada recomendada legal, modo manual, animación requestAnimationFrame y respuesta del control de orientación durante la búsqueda. La reproducción se compara con las posiciones resultantes de SAN legal y se cancela al navegar. Esto comprueba responsividad en Chrome del equipo de pruebas; no promete idéntica latencia en todo móvil.
+
+Referencias revisadas: React 19.3.1, limpieza de efectos y temporizadores https://react.dev/reference/react/useEffect ; fuente UCI oficial Stockfish https://github.com/official-stockfish/Stockfish/blob/master/src/uci.cpp ; Chessops 0.15.2 y Chessground 10.5.0 conservan las APIs legales/SAN y flechas ya verificadas. Stockfish.js 19.0.2 continúa en Worker real, sin resultados simulados.

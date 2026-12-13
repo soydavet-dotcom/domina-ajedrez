@@ -1,6 +1,6 @@
 {
   "name": "domina-ajedrez",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
@@ -12,7 +12,7 @@
     "engine:prepare": "node scripts/prepare-engine.mjs",
     "predev": "npm run engine:prepare",
     "dev": "vite --host 127.0.0.1",
-    "prebuild": "npm run engine:prepare",
+    "prebuild": "npm run engine:prepare && npm run release:prepare",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
@@ -22,7 +22,10 @@
     "release:source": "node scripts/export-source.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:performance": "playwright test --config=playwright.performance.config.ts",
+    "release:prepare": "node scripts/prepare-distribution.mjs",
+    "release:verify": "node scripts/verify-release.mjs"
   },
   "dependencies": {
     "@lichess-org/chessground": "10.5.0",
@@ -32,6 +35,7 @@
     "stockfish": "19.0.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",

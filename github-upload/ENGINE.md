@@ -67,3 +67,19 @@ Las pruebas de navegador ejecutan los tres WASM reales, verifican legalidad con 
 Revisados el 2026-12-12: README instalado de stockfish 19.0.2, [Stockfish.js](https://github.com/nmrugg/stockfish.js), [publicación v19.0.2](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2) y [UCI y comandos oficiales](https://official-stockfish.github.io/docs/stockfish-wiki/UCI-Protocol-and-Stockfish-Commands.html). Se conservan el motor y sus recursos originales. Copying.txt se incluye junto a los binarios. Consultar THIRD_PARTY_NOTICES.md para las obligaciones de fuente correspondiente y los pendientes de empaquetado antes de distribuir públicamente.
 
 El despliegue estático, el contraste de límites de Vercel/Cloudflare y la verificación de una URL pública se documentan en DEPLOYMENT.md. La prueba de publicación exige Full multihilo; no acepta Lite como solución de hosting.
+
+## Configuración avanzada y preferencias
+
+Los perfiles RÁPIDO, NORMAL (inicial) y PROFUNDO envían respectivamente go movetime 1000, 5000 y 30000, con MultiPV=1. MÁXIMA POTENCIA usa go infinite, MultiPV=1 y conserva los hilos/Hash elegidos; no aumenta automáticamente el presupuesto del dispositivo. También se permiten profundidad y tiempo personalizados. Cambiar recursos o perfil durante una búsqueda la cancela y reinicia en orden UCI.
+
+hardwareConcurrency determina los procesadores lógicos disponibles (no mide núcleos físicos ni memoria libre). Se eligen inicialmente hasta cuatro hilos, aproximadamente la mitad de los anunciados, y 128 MiB Hash en escritorio o 32 MiB en móvil. El techo preventivo Hash es la octava parte de deviceMemory cuando está disponible, hasta 1024 MiB en escritorio/256 MiB en móvil; sin ese dato se usan 512/128 MiB. Estos presupuestos no garantizan memoria libre y no incluyen NNUE/Workers. Los avisos móviles explican batería, temperatura, memoria y rendimiento. No se intenta medir temperatura del hardware.
+
+Tras uciok se usan los rangos anunciados de Threads, Hash y MultiPV; el servicio ajusta valores fuera de rango con aviso explícito. Las variantes de un hilo aplican Threads=1. Las opciones efectivas se registran solo después de isready/readyok. UCI no confirma individualmente cada setoption: este panel muestra lo enviado y sincronizado, no una medición independiente de memoria/CPU.
+
+Se envía Skill Level con el máximo anunciado y UCI_LimitStrength=false cuando existen. Nunca se configura UCI_Elo. Full NNUE sigue siendo preferido; Lite es una elección explícita de red reducida de un hilo. Cambiar de familia libera el Worker y requiere Iniciar de nuevo. Si Full falla, conserva los avisos existentes al intentar Full de un hilo y, finalmente, Lite.
+
+Las preferencias validadas se guardan en LocalStorage bajo domina.stockfish.preferences.v1. Una recarga no inicia el motor automáticamente. Datos inválidos o presupuestos de otro dispositivo se normalizan; si el almacenamiento está bloqueado, se usan valores en memoria y se muestra un aviso. La configuración es local al origen (localhost y Vercel tienen preferencias separadas).
+
+Pruebas nuevas: perfiles y presupuestos, preferencias inválidas, comandos/rangos UCI con transporte controlado y comandos capturados del Worker real Full/Lite. Los perfiles de 5/30 segundos se verifican por su comando real y se detienen anticipadamente en la prueba; no se afirma medir 30 segundos de carga. Capturas: test-results/engine-settings-desktop.png y engine-settings-mobile.png.
+
+Fuentes revisadas: Stockfish.js 19.0.2 README instalado y fuente oficial Stockfish engine.cpp (Threads/Hash/MultiPV/Skill Level/UCI_LimitStrength): https://github.com/official-stockfish/Stockfish/blob/master/src/engine.cpp ; FAQ oficial: https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html . Sin cambios de dependencias ni licencias.
